@@ -607,6 +607,8 @@ class GamepadBridgeServer:
 
             if path in ('/dashboard', '/'):
                 await self._serve_dashboard(writer)
+            elif path in ('/icon.png', '/favicon.ico'):
+                await self._serve_icon(writer)
             elif path == '/api/state':
                 await self._serve_api_state(writer)
             else:
@@ -642,6 +644,25 @@ class GamepadBridgeServer:
             'Cache-Control: no-cache, no-store, must-revalidate\r\n'
             '\r\n'
         ).encode() + body
+        writer.write(resp)
+        await writer.drain()
+
+    async def _serve_icon(self, writer):
+        path = os.path.join(os.path.dirname(__file__), 'icon.png')
+        try:
+            with open(path, 'rb') as f:
+                data = f.read()
+        except OSError:
+            writer.write(b'HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n')
+            await writer.drain()
+            return
+        resp = (
+            'HTTP/1.1 200 OK\r\n'
+            'Content-Type: image/png\r\n'
+            f'Content-Length: {len(data)}\r\n'
+            'Cache-Control: max-age=3600\r\n'
+            '\r\n'
+        ).encode() + data
         writer.write(resp)
         await writer.drain()
 
@@ -705,6 +726,7 @@ def _detect_local_ip() -> str:
 async def main():
     # try 8080, fall back to random free port
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as stmp:
+        stmp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             stmp.bind(('0.0.0.0', 8080))
             http_port = 8080

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KairoPad</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0d10'/%3E%3Cpath d='M9 12h14a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4h-1.6l-2-3a2 2 0 0 0-3.4 0l-2 3H9a4 4 0 0 1-4-4v-2a4 4 0 0 1 4-4z' fill='%23a3e635'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="/icon.png">
 <style>
   :root {
     --bg: #0b0d10;
@@ -40,30 +40,26 @@
     padding: 14px 0 18px; border-bottom: 1px solid var(--line); margin-bottom: 22px;
   }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 16px; }
-  .brand svg { width: 26px; height: 26px; }
+  .brand-icon { width: 26px; height: 26px; border-radius: 7px; display: block; }
   .ver {
     font-size: 11px; font-weight: 600; color: var(--faint);
     border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px;
   }
   .spacer { flex: 1; }
-  .pill-status {
-    display: inline-flex; align-items: center; gap: 8px;
-    border: 1px solid var(--line); background: var(--panel);
-    border-radius: 999px; padding: 5px 12px; font-size: 12px; color: var(--muted);
-  }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent-dim); }
-  .pill-status.bad .dot { background: var(--danger); box-shadow: 0 0 8px #7f1d1d; }
+  .conn { display: inline-flex; align-items: center; gap: 20px; }
+  .status { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); }
+  .status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .status.bad .dot { background: var(--danger); }
   .addr {
-    display: inline-flex; align-items: center; gap: 8px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-    padding: 5px 6px 5px 12px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px;
+    display: inline-flex; align-items: center;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; color: var(--text);
   }
   .addr button {
-    font: inherit; font-size: 11.5px; color: var(--accent);
-    background: transparent; border: 1px solid var(--line); border-radius: 7px;
-    padding: 3px 9px; cursor: pointer;
+    margin-left: 11px; padding: 2px 0 2px 11px;
+    border: 0; border-left: 1px solid var(--line); background: none;
+    font: inherit; font-size: 12px; color: var(--muted); cursor: pointer;
   }
-  .addr button:hover { border-color: var(--accent-dim); }
+  .addr button:hover { color: var(--text); text-decoration: underline; }
 
   /* ---------- layout ---------- */
   .cols { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -228,19 +224,18 @@
 
   <header class="top">
     <div class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="8" fill="#12161b" stroke="#232b34"/>
-        <path d="M9 12h14a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4h-1.6l-2-3a2 2 0 0 0-3.4 0l-2 3H9a4 4 0 0 1-4-4v-2a4 4 0 0 1 4-4z" fill="#a3e635"/>
-      </svg>
+      <img src="/icon.png" alt="" class="brand-icon">
       KairoPad <span class="ver">v1.3.1</span>
     </div>
     <div class="spacer"></div>
-    <div class="pill-status" id="status" role="status" aria-live="polite">
-      <span class="dot"></span><span id="statusText">Listening</span>
-    </div>
-    <div class="addr">
-      <span id="addrText">{qr_text}</span>
-      <button id="copyBtn" type="button" aria-label="Copy server address">Copy</button>
+    <div class="conn">
+      <span class="status" id="status" role="status" aria-live="polite">
+        <span class="dot"></span><span id="statusText">Listening</span>
+      </span>
+      <span class="addr">
+        <span id="addrText">{qr_text}</span>
+        <button id="copyBtn" type="button" aria-label="Copy server address">Copy</button>
+      </span>
     </div>
   </header>
 
