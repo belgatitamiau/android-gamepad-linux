@@ -174,133 +174,201 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"/>
 
-    <!-- Options overlay panel -->
-    <LinearLayout
-        android:orientation="vertical"
-        android:id="@+id/optionsPanel"
-        android:background="#cc000000"
-        android:padding="16dp"
+    <!-- Scrim behind the options panel -->
+    <View
+        android:id="@+id/optionsScrim"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#66000000"
+        android:clickable="true"
+        android:focusable="false"
         android:visibility="gone"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
-        <!-- Close button -->
-        <TextView
-            android:textSize="16sp"
-            android:textColor="#ffffff"
-            android:id="@+id/btnCloseOptions"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="✕"
-            android:gravity="end"
-            android:clickable="true"
-            android:focusable="true"/>
-        <!-- Skin selector -->
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent" />
+
+    <!-- Options panel -->
+    <ScrollView
+        android:id="@+id/optionsPanel"
+        android:layout_width="320dp"
+        android:layout_height="wrap_content"
+        android:layout_marginVertical="16dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/options_bg"
+        android:elevation="12dp"
+        android:padding="16dp"
+        android:scrollbars="none"
+        android:visibility="gone"
+        app:layout_constrainedHeight="true"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
         <LinearLayout
-            android:orientation="horizontal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center"
-            android:layout_marginBottom="8dp">
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Options"
+                    android:textColor="#ffffff"
+                    android:textSize="16sp" />
+                <ImageButton
+                    android:id="@+id/btnCloseOptions"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Close options"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_close" />
+            </LinearLayout>
+
             <TextView
-                android:textSize="14sp"
-                android:textColor="#ffffff"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Skins"
-                android:layout_marginEnd="8dp"/>
-            <View android:id="@+id/themeBlackO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_black" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
-            <View android:id="@+id/themePinkO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_pink" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
-            <View android:id="@+id/themeBlueO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_blue" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
-            <View android:id="@+id/themeYellowO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_yellow" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
-            <View android:id="@+id/themeGreenO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_green" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
-            <View android:id="@+id/themeCustomO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_custom" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
-        </LinearLayout>
-        <!-- Log toggle -->
-        <Button
-            android:id="@+id/btnToggleLog"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:text="Log"
-            android:textAllCaps="false"
-            android:textSize="14sp"
-            android:layout_marginBottom="6dp"/>
-        <!-- Disconnect -->
-        <Button
-            android:id="@+id/btnDisconnect"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:text="Disconnect"
-            android:textAllCaps="false"
-            android:textSize="14sp"
-            android:layout_marginBottom="6dp"/>
-        <!-- Screen-off toggle -->
-        <LinearLayout
-            android:orientation="horizontal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center">
+                android:layout_marginTop="6dp"
+                android:letterSpacing="0.08"
+                android:text="APPEARANCE"
+                android:textColor="#99ffffff"
+                android:textSize="11sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+                <View android:id="@+id/themeBlackO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_black" android:layout_marginHorizontal="4dp" android:clickable="true" android:focusable="true"/>
+                <View android:id="@+id/themePinkO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_pink" android:layout_marginHorizontal="4dp" android:clickable="true" android:focusable="true"/>
+                <View android:id="@+id/themeBlueO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_blue" android:layout_marginHorizontal="4dp" android:clickable="true" android:focusable="true"/>
+                <View android:id="@+id/themeYellowO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_yellow" android:layout_marginHorizontal="4dp" android:clickable="true" android:focusable="true"/>
+                <View android:id="@+id/themeGreenO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_green" android:layout_marginHorizontal="4dp" android:clickable="true" android:focusable="true"/>
+                <View android:id="@+id/themeCustomO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_custom" android:layout_marginHorizontal="4dp" android:clickable="true" android:focusable="true"/>
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="16dp"
+                android:background="#1FFFFFFF" />
+
             <TextView
-                android:textSize="14sp"
-                android:textColor="#ffffff"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Screen Off"
-                android:layout_marginEnd="8dp"/>
-            <Switch
-                android:textColor="#ffffff"
-                android:id="@+id/swScreenOff"
-                android:layout_width="wrap_content"
+                android:layout_marginTop="14dp"
+                android:letterSpacing="0.08"
+                android:text="BEHAVIOR"
+                android:textColor="#99ffffff"
+                android:textSize="11sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text=""/>
-        </LinearLayout>
-        <!-- Vibration toggle -->
-        <LinearLayout
-            android:orientation="horizontal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:layout_marginTop="6dp">
+                android:layout_marginTop="4dp"
+                android:orientation="vertical">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Screen off"
+                    android:textColor="#ffffff"
+                    android:textSize="14sp" />
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/swScreenOff"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Vibration"
+                    android:textColor="#ffffff"
+                    android:textSize="14sp" />
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/swVibrate"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:checked="true" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Show battery"
+                    android:textColor="#ffffff"
+                    android:textSize="14sp" />
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/swBattery"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:checked="true" />
+            </LinearLayout>
+            </LinearLayout>
+
             <TextView
-                android:textSize="14sp"
-                android:textColor="#ffffff"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Vibration"
-                android:layout_marginEnd="8dp"/>
-            <Switch
-                android:textColor="#ffffff"
-                android:id="@+id/swVibrate"
-                android:layout_width="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Double-tap the screen to turn it off"
+                android:textColor="#77ffffff"
+                android:textSize="11sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="14dp"
+                android:background="#1FFFFFFF" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text=""
-                android:checked="true"/>
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btnToggleLog"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:text="Log"
+                    android:textAllCaps="false"
+                    android:textSize="14sp" />
+                <View
+                    android:layout_width="8dp"
+                    android:layout_height="1dp" />
+                <Button
+                    android:id="@+id/btnDisconnect"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:text="Disconnect"
+                    android:textAllCaps="false"
+                    android:textSize="14sp" />
+            </LinearLayout>
         </LinearLayout>
-        <!-- Battery indicator toggle -->
-        <LinearLayout
-            android:orientation="horizontal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:layout_marginTop="6dp">
-            <TextView
-                android:textSize="14sp"
-                android:textColor="#ffffff"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Show battery"
-                android:layout_marginEnd="8dp"/>
-            <Switch
-                android:textColor="#ffffff"
-                android:id="@+id/swBattery"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:checked="true"/>
-        </LinearLayout>
-    </LinearLayout>
+    </ScrollView>
 
     <!-- Log panel -->
     <TextView

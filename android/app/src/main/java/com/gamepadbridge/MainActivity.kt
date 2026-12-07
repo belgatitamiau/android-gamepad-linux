@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import android.animation.ObjectAnimator
 import android.graphics.Color
 import android.graphics.Typeface
@@ -30,6 +31,7 @@ import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
@@ -49,7 +51,8 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private lateinit var btnScanQR: ImageButton
     private lateinit var btnDisconnect: Button
     private lateinit var btnToggleLog: Button
-    private lateinit var btnCloseOptions: TextView
+    private lateinit var btnCloseOptions: ImageButton
+    private lateinit var optionsScrim: View
     private lateinit var tvOptions: TextView
     private lateinit var tvLog: TextView
     private lateinit var tvPlayerNumber: TextView
@@ -58,9 +61,9 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private lateinit var rootLayout: ConstraintLayout
     private lateinit var connectPanel: View
     private lateinit var optionsPanel: View
-    private lateinit var swScreenOff: Switch
-    private lateinit var swVibrate: Switch
-    private lateinit var swBattery: Switch
+    private lateinit var swScreenOff: SwitchCompat
+    private lateinit var swVibrate: SwitchCompat
+    private lateinit var swBattery: SwitchCompat
     private lateinit var batteryBar: BatteryBar
     private var batteryEnabled = true
     private var batteryReceiverRegistered = false
@@ -195,6 +198,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         rootLayout = findViewById(R.id.rootLayout)
         connectPanel = findViewById(R.id.connectPanel)
         optionsPanel = findViewById(R.id.optionsPanel)
+        optionsScrim = findViewById(R.id.optionsScrim)
         swScreenOff = findViewById(R.id.swScreenOff)
         swVibrate = findViewById(R.id.swVibrate)
         swBattery = findViewById(R.id.swBattery)
@@ -276,6 +280,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
 
         tvOptions.setOnClickListener { toggleOptions() }
         btnCloseOptions.setOnClickListener { toggleOptions() }
+        optionsScrim.setOnClickListener { toggleOptions() }
         btnConnect.setOnClickListener { doConnect() }
         btnDisconnect.setOnClickListener { doDisconnect() }
         btnScanQR.setOnClickListener { scanQR() }
@@ -454,7 +459,6 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         applyCustomSwatch()
         rootLayout.setBackgroundColor(t.bg)
         setViewBg(connectPanel, t.bg2)
-        setViewBg(optionsPanel, (t.bg and 0x00FFFFFF) or 0xCC000000.toInt())
         setViewBg(tvLog, (t.bg and 0x00FFFFFF) or 0x88000000.toInt())
 
         val btnStyle = GradientDrawable().apply {
@@ -480,6 +484,24 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         }
         btnToggleLog.background = logBtnStyle
         btnToggleLog.setTextColor(t.accent)
+
+        val density = resources.displayMetrics.density
+        optionsPanel.background = GradientDrawable().apply {
+            cornerRadius = 18f * density
+            setColor((t.bg2 and 0x00FFFFFF) or 0xF4000000.toInt())
+            setStroke((1f * density).toInt().coerceAtLeast(1), (t.accent and 0x00FFFFFF) or 0x55000000)
+        }
+        btnCloseOptions.imageTintList = ColorStateList.valueOf(t.text)
+        listOf(swScreenOff, swVibrate, swBattery).forEach { sw ->
+            sw.thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(t.accent, t.text2)
+            )
+            sw.trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf((t.accent and 0x00FFFFFF) or 0x66000000, (t.text2 and 0x00FFFFFF) or 0x33000000)
+            )
+        }
 
         tvLog.setTextColor(t.text2)
         tvPlayerNumber.setTextColor(t.accent)
@@ -556,6 +578,16 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private fun toggleOptions() {
         optionsVisible = !optionsVisible
         optionsPanel.visibility = if (optionsVisible) View.VISIBLE else View.GONE
+        optionsScrim.visibility = if (optionsVisible) View.VISIBLE else View.GONE
+        if (optionsVisible) bringOverlayToFront()
+    }
+
+    /** The player label and the battery bar call bringToFront(), so the
+     *  overlay order has to be re-applied whenever the panel is shown. */
+    private fun bringOverlayToFront() {
+        optionsScrim.bringToFront()
+        batteryBar.bringToFront()
+        optionsPanel.bringToFront()
     }
 
     private fun toggleLog() {
@@ -700,6 +732,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             blinkAnimator?.cancel()
         }
 
+        if (optionsVisible) bringOverlayToFront()
         updateBatteryVisibility()
         applyTheme()
     }
