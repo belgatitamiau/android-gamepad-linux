@@ -5,8 +5,9 @@
 //   pnpm notes all          every note
 //   pnpm notes done 3       mark #3 as done
 //   pnpm notes reopen 3     reopen #3
+//   pnpm notes say 3 "..."  reply as the agent
 //   pnpm notes rm 3         delete #3
-import { NOTES_FILE, readStore, updateNote, deleteNote } from './notes-store.mjs';
+import { NOTES_FILE, readStore, updateNote, addMessage as storeAddMessage, deleteNote } from './notes-store.mjs';
 
 const args = process.argv.slice(2);
 const [cmd, rawId] = args;
@@ -27,6 +28,9 @@ function print(notes, total) {
     console.log(`    selector: ${n.selector}`);
     if (n.text) console.log(`    dice:     "${n.text}"`);
     console.log(`    nota:     ${n.body}`);
+    for (const m of n.messages || []) {
+      console.log(`    ${m.author === 'agente' ? 'agente' : 'vos'}:     ${m.body}`);
+    }
     console.log('');
   }
   const open = notes.filter((n) => n.status === 'open').length;
@@ -46,6 +50,14 @@ if (!cmd) {
   }
   const note = updateNote(id, { status: cmd === 'done' ? 'done' : 'open' });
   console.log(note ? `#${id} ${cmd === 'done' ? 'resuelta' : 'reabierta'}` : `No existe #${id}`);
+} else if (cmd === 'say') {
+  const text = args.slice(2).join(' ').trim();
+  if (!id || !text) {
+    console.error('Uso: pnpm notes say <id> "mensaje"');
+    process.exit(1);
+  }
+  const note = storeAddMessage(id, 'agente', text);
+  console.log(note ? `#${id} respondida` : `No existe #${id}`);
 } else if (cmd === 'rm') {
   if (!id) {
     console.error('Falta el número de nota.');
@@ -53,6 +65,6 @@ if (!cmd) {
   }
   console.log(deleteNote(id) ? `#${id} borrada` : `No existe #${id}`);
 } else {
-  console.error('Uso: pnpm notes [all|done <id>|reopen <id>|rm <id>]');
+  console.error('Uso: pnpm notes [all|done <id>|reopen <id>|say <id> <mensaje>|rm <id>]');
   process.exit(1);
 }

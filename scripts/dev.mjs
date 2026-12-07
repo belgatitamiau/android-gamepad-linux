@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { ROOT, NOTES_FILE, readStore, addNote, updateNote, deleteNote } from './notes-store.mjs';
+import { ROOT, NOTES_FILE, readStore, addNote, updateNote, addMessage as storeAddMessage, deleteNote } from './notes-store.mjs';
 
 const DEV_DIR = path.join(ROOT, 'scripts', 'dev');
 const DASHBOARD = path.join(ROOT, 'server', 'dashboard.html');
@@ -204,6 +204,14 @@ const server = http.createServer(async (req, res) => {
       const payload = JSON.parse(await readBody(req));
       const note = updateNote(Number(match[1]), payload);
       return note ? sendJson(res, 200, note) : sendJson(res, 404, { error: 'No existe' });
+    }
+    const msgMatch = route.match(/^\/__dev\/notes\/(\d+)\/messages$/);
+    if (msgMatch && req.method === 'POST') {
+      const payload = JSON.parse(await readBody(req));
+      const text = String(payload.body || '').trim();
+      if (!text) return sendJson(res, 400, { error: 'El mensaje está vacío' });
+      const note = storeAddMessage(Number(msgMatch[1]), String(payload.author || 'vos'), text);
+      return note ? sendJson(res, 201, note) : sendJson(res, 404, { error: 'No existe' });
     }
     if (match && req.method === 'DELETE') {
       const ok = deleteNote(Number(match[1]));

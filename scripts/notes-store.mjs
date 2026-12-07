@@ -46,6 +46,21 @@ export function updateNote(id, patch) {
   return note;
 }
 
+export function addMessage(id, author, body) {
+  const store = readStore();
+  const note = store.notes.find((n) => n.id === id);
+  if (!note) return null;
+  note.messages = note.messages || [];
+  note.messages.push({
+    author: author === 'agente' ? 'agente' : 'vos',
+    body,
+    at: new Date().toISOString(),
+  });
+  note.status = 'open';
+  writeStore(store);
+  return note;
+}
+
 export function deleteNote(id) {
   const store = readStore();
   const before = store.notes.length;

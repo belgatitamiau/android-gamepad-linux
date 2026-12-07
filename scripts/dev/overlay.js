@@ -49,6 +49,25 @@
       </header>
       <ul id="kp-list"></ul>
       <p id="kp-empty" hidden>No hay notas todavía. Usá “+ nota”.</p>
+
+      <div id="kp-detail" hidden>
+        <div id="kp-detail-head">
+          <button id="kp-back" type="button">‹ Notas</button>
+          <span id="kp-detail-status"></span>
+        </div>
+        <div id="kp-detail-scroll">
+          <div class="kp-detail-where" id="kp-detail-where"></div>
+          <ul id="kp-thread"></ul>
+        </div>
+        <form id="kp-message-form">
+          <textarea id="kp-message" rows="3" placeholder="Por qué no se resolvió, o qué no te gustó…"></textarea>
+          <div class="kp-form-row">
+            <button id="kp-locate" type="button">Ubicar en la página</button>
+            <button id="kp-send" type="submit">Enviar y reabrir</button>
+          </div>
+        </form>
+      </div>
+
       <footer id="kp-panel-foot">Se leen con <code>pnpm notes</code></footer>
     </aside>
 
@@ -77,10 +96,23 @@
     panelCount: $('#kp-panel-count'),
     panelClose: $('#kp-panel-close'),
     newBtn: $('#kp-new'),
+    detail: $('#kp-detail'),
+    detailHead: $('#kp-detail-head'),
+    detailScroll: $('#kp-detail-scroll'),
+    detailStatus: $('#kp-detail-status'),
+    detailWhere: $('#kp-detail-where'),
+    thread: $('#kp-thread'),
+    back: $('#kp-back'),
+    locate: $('#kp-locate'),
+    messageForm: $('#kp-message-form'),
+    message: $('#kp-message'),
+    send: $('#kp-send'),
     toast: $('#kp-toast'),
   };
 
   const state = { on: false, pending: null, kind: 'element', hovered: null, toastTimer: null };
+  let notesCache = new Map();
+  let openNote = null;
   const device = () => (window.matchMedia('(max-width: 720px)').matches ? 'celular' : 'compu');
 
   function selectorFor(el) {
@@ -262,27 +294,63 @@
 
   async function renderPanel() {
     const notes = await refreshCount();
+    notesCache = new Map(notes.map((n) => [n.id, n]));
     const ordered = notes.slice().sort((a, b) => {
       const done = (n) => (n.status === 'done' ? 1 : 0);
       return done(a) - done(b) || b.id - a.id;
     });
     ui.list.innerHTML = ordered.map((n) => {
       const hasTarget = Boolean(n.selector);
+      const msgs = (n.messages || []).length;
       return `
       <li class="${n.status === 'done' ? 'done' : ''}">
         <div class="kp-note-main">
           <div class="kp-note-where" title="${esc(hasTarget ? n.selector : 'Nota general')}">${hasTarget ? esc(n.path || n.selector) : 'General'}</div>
           <p class="kp-note-body">${esc(n.body)}</p>
-          <small class="kp-note-meta">${n.text ? `“${esc(n.text)}” · ` : ''}${n.device === 'celular' ? 'celular · ' : ''}#${n.id}</small>
+          <small class="kp-note-meta">${n.text ? `“${esc(n.text)}” · ` : ''}${n.device === 'celular' ? 'celular · ' : ''}${msgs ? `${msgs} mensaje${msgs === 1 ? '' : 's'} · ` : ''}#${n.id}</small>
         </div>
         <div class="kp-note-actions">
-          ${hasTarget ? `<button type="button" data-show="${esc(n.selector)}" title="Ver el elemento">ver</button>` : ''}
+          <button type="button" data-open="${n.id}" title="Ver la nota y sus mensajes">ver</button>
           <button type="button" data-toggle="${n.id}" title="${n.status === 'done' ? 'Reabrir' : 'Marcar resuelta'}">${n.status === 'done' ? '↺' : '✓'}</button>
           <button type="button" data-del="${n.id}" title="Borrar">✕</button>
         </div>
       </li>`;
     }).join('');
-    ui.empty.hidden = ordered.length > 0;
+    const detailOpen = !ui.detail.hidden;
+    ui.list.hidden = detailOpen;
+    ui.empty.hidden = detailOpen || ordered.length > 0;
+  }
+
+  function renderDetail(note) {
+    openNote = note;
+    ui.detailStatus.textContent = note.status === 'done' ? 'resuelta' : 'abierta';
+    ui.detailWhere.textContent = note.selector ? (note.path || note.selector) : 'Nota general';
+    ui.detailWhere.title = note.selector || '';
+    const messages = [{ author: 'vos', body: note.body, at: note.created }, ...(note.messages || [])];
+    ui.thread.innerHTML = messages.map((m) => `
+      <li class="kp-msg ${m.author === 'agente' ? 'agent' : ''}">
+        <b>${m.author === 'agente' ? 'Agente' : 'Vos'}</b>
+        <p>${esc(m.body)}</p>
+      </li>`).join('');
+    ui.send.textContent = note.status === 'done' ? 'Enviar y reabrir' : 'Agregar mensaje';
+    ui.send.disabled = false;
+    ui.locate.hidden = !note.selector;
+    ui.message.value = '';
+    ui.detailScroll?.scrollTo?.({ top: ui.detailScroll.scrollHeight });
+    ui.thread.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openDetail(note) {
+    ui.detail.hidden = false;
+    ui.list.hidden = true;
+    ui.empty.hidden = true;
+    renderDetail(note);
+  }
+
+  function closeDetail() {
+    openNote = null;
+    ui.detail.hidden = true;
+    renderPanel();
   }
 
   ui.noteBtn.addEventListener('click', () => setMode(!state.on));
@@ -299,18 +367,48 @@
   ui.panelClose.addEventListener('click', () => { ui.panel.hidden = true; });
   ui.newBtn.addEventListener('click', openGeneralComposer);
 
+  ui.back.addEventListener('click', closeDetail);
+
+  ui.locate.addEventListener('click', () => {
+    if (!openNote?.selector) return;
+    const el = document.querySelector(openNote.selector);
+    ui.panel.hidden = true;
+    if (el) flash(el);
+    else toast('Ese elemento ya no está en la página');
+  });
+
+  ui.messageForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = compact(ui.message.value);
+    if (!text || !openNote) return;
+    ui.send.disabled = true;
+    try {
+      const res = await fetch(`/__dev/notes/${openNote.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body: text, author: 'vos' }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+      const note = await res.json();
+      renderDetail(note);
+      await renderPanel();
+      toast('Mensaje agregado, nota reabierta');
+    } catch (err) {
+      ui.send.disabled = false;
+      toast(`No pude enviar: ${err.message}`);
+    }
+  });
+
   ui.body.addEventListener('input', () => { ui.save.disabled = !compact(ui.body.value); });
   ui.composer.addEventListener('submit', (e) => { e.preventDefault(); saveNote(); });
   ui.close.addEventListener('click', closeComposer);
   ui.cancel.addEventListener('click', closeComposer);
 
   ui.list.addEventListener('click', async (e) => {
-    const show = e.target.closest('[data-show]');
-    if (show) {
-      ui.panel.hidden = true;
-      const el = document.querySelector(show.dataset.show);
-      if (el) flash(el);
-      else toast('Ese elemento ya no está en la página');
+    const open = e.target.closest('[data-open]');
+    if (open) {
+      const note = notesCache.get(Number(open.dataset.open));
+      if (note) openDetail(note);
       return;
     }
     const toggle = e.target.closest('[data-toggle]');
@@ -362,6 +460,7 @@
     }
     if (e.key !== 'Escape') return;
     if (!ui.composer.hidden) { closeComposer(); return; }
+    if (!ui.detail.hidden) { closeDetail(); return; }
     if (!ui.panel.hidden) { ui.panel.hidden = true; return; }
     if (state.on) setMode(false);
   });
