@@ -1,29 +1,29 @@
 <div align="center">
-  <img src=".github/assets/logo.png" alt="GamepadBridge" width="120">
-  <h1>GamepadBridge</h1>
+  <img src=".github/assets/logo.png" alt="KairoPad" width="120">
+  <h1>KairoPad</h1>
 </div>
 
 <p align="center">
-  <em>Turn your Android phone into a wireless Xbox 360 controller for your PC.</em>
+  <em>Use your Android phone as a wireless Xbox 360 gamepad for your PC — plug in any controller: GameSir, Xbox, DualShock or 8BitDo.</em>
 </p>
 
 <p align="center">
-  <a href="https://github.com/belgatitamiau/android-gamepad-linux/releases"><img src="https://img.shields.io/github/v/release/belgatitamiau/android-gamepad-linux?style=flat&label=Release&labelColor=0b0d10&color=a3e635" alt="Latest release"></a>
-  <a href="https://github.com/belgatitamiau/android-gamepad-linux/releases"><img src="https://img.shields.io/github/downloads/belgatitamiau/android-gamepad-linux/total?style=flat&label=Downloads&labelColor=0b0d10&color=a3e635" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat&logo=android&logoColor=white&labelColor=0b0d10" alt="Android 7.0+">
-  <img src="https://img.shields.io/badge/Linux-uinput-a3e635?style=flat&logo=linux&logoColor=white&labelColor=0b0d10" alt="Linux">
-  <img src="https://img.shields.io/badge/Python-3.11%2B-3776ab?style=flat&logo=python&logoColor=white&labelColor=0b0d10" alt="Python 3.11+">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8b98a5?style=flat&labelColor=0b0d10" alt="MIT License"></a>
-  <a href="https://github.com/belgatitamiau/android-gamepad-linux/stargazers"><img src="https://img.shields.io/github/stars/belgatitamiau/android-gamepad-linux?style=flat&label=Stars&labelColor=0b0d10&color=a3e635" alt="GitHub Stars"></a>
+  <a href="https://github.com/belgatitamiau/kairopad-wifi/releases"><img src=".github/assets/badges/release.svg" alt="Release 1.3.1"></a>
+  <img src=".github/assets/badges/android.svg" alt="Android 7.0+">
+  <img src=".github/assets/badges/linux.svg" alt="Linux (uinput)">
+  <img src=".github/assets/badges/python.svg" alt="Python 3.11+">
+  <img src=".github/assets/badges/players.svg" alt="Up to 4 players">
+  <img src=".github/assets/badges/rumble.svg" alt="Rumble support">
+  <a href="LICENSE"><img src=".github/assets/badges/license.svg" alt="MIT License"></a>
 </p>
 
 <div align="center">
-  <img src=".github/assets/dashboard.png" alt="GamepadBridge dashboard with two connected players">
+  <img src=".github/assets/dashboard.png" alt="KairoPad dashboard with two connected players">
 </div>
 
-## What is GamepadBridge?
+## What is KairoPad?
 
-Plug the controller you already own into your phone and your PC sees a **real Xbox 360 gamepad**. The phone streams input over Wi-Fi to a small Python server, which injects it through Linux `uinput` — so Steam and every other game or emulator pick it up natively, with no drivers to install and no root.
+KairoPad turns the controller you already own into a **real Xbox 360 gamepad** on your PC. The phone streams input over Wi-Fi to a small Python server, which injects it through Linux `uinput` — so Steam and every other game or emulator pick it up natively, with no drivers to install and no root.
 
 Made for couch setups: a telescopic controller clipped to the phone, or any Bluetooth / USB-OTG pad your phone can see.
 
@@ -63,16 +63,28 @@ Made for couch setups: a telescopic controller clipped to the phone, or any Blue
 - Report rate and the virtual device node (`/dev/input/eventXX`) for each player.
 - Event log for connects and disconnects, QR pairing and a copyable address.
 
+## Supported controllers
+
+Any controller your Android phone can see works, because the phone does the reading:
+
+| Controller | Connection | Status |
+|---|---|---|
+| GameSir X5 Lite | USB-C | tested |
+| Xbox / Xbox Elite | Bluetooth | expected |
+| DualShock 4 / DualSense | Bluetooth | expected |
+| 8BitDo | Bluetooth | expected |
+| Switch Pro | Bluetooth | expected |
+
 ## Quick start
 
-1. **Phone** — download the APK from [Releases](https://github.com/belgatitamiau/android-gamepad-linux/releases) and install it.
+1. **Phone** — download the APK from [Releases](https://github.com/belgatitamiau/kairopad-wifi/releases) and install it.
 2. **PC** — download the source zip from the same release, extract it and run the server:
 
    ```bash
    bash server/start.sh
    ```
 
-   (or double-click `GamepadBridge.desktop`). The first run installs its Python dependencies and opens the dashboard.
+   (or double-click `KairoPad.desktop`). The first run installs its Python dependencies and opens the dashboard.
 3. **Pair** — open the app on your phone, scan the QR from the dashboard, connect your controller to the phone and play.
 
 ## Requirements
@@ -122,6 +134,9 @@ cd android && ./gradlew assembleDebug
 Requires JDK 17 (Gradle 8.11.1 does not run on Java 25+) and Android SDK 34.
 
 ## FAQ
+
+**Can I use my GameSir controller on my PC?**
+Yes: connect it to the phone, open KairoPad and scan the dashboard QR. The PC receives it as a normal Xbox 360 pad.
 
 **Does it work with Steam?**
 Yes. It shows up as an Xbox 360 controller, so Steam Input, Big Picture and every game treat it like a wired pad.

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "GamepadBridge"
+rootProject.name = "KairoPad"
 include(":app")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pulse the rumble motors of a GamepadBridge virtual pad.
+"""Pulse the rumble motors of a KairoPad virtual pad.
 
 Useful to test the server -> phone vibration path without a game.
 
@@ -15,7 +15,7 @@ from evdev import InputDevice, ecodes as e, ff, list_devices
 
 
 def find_pad(slot: int) -> InputDevice:
-    wanted = f"GamepadBridge Gamepad {slot}"
+    wanted = f"KairoPad Gamepad {slot}"
     for path in list_devices():
         dev = InputDevice(path)
         if dev.name == wanted:

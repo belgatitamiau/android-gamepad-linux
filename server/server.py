@@ -287,7 +287,7 @@ class VirtualGamepad:
                 # evdev.UInput is used for FF_RUMBLE support
                 self.device = UInput(
                     XBOX_CAPS,
-                    name=f'GamepadBridge Gamepad {self.gamepad_id}',
+                    name=f'KairoPad Gamepad {self.gamepad_id}',
                     vendor=0x045e, product=0x028e, version=0x110,
                 )
                 print(f'[uinput] Created virtual gamepad #{self.gamepad_id} with FF_RUMBLE')

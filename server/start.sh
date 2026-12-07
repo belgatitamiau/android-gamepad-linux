@@ -12,7 +12,7 @@ PYTHON=""
 cleanup() {
   local ret=$?
   echo ""
-  echo "Stopping Gamepad Bridge..."
+  echo "Stopping KairoPad..."
   if [[ -n "$SERVER_PID" ]]; then
     kill "$SERVER_PID" 2>/dev/null || true
   fi
@@ -111,7 +111,7 @@ print(ip)
 
 echo ""
 echo "========================================"
-echo "  Gamepad Bridge"
+echo "  KairoPad"
 echo "========================================"
 echo ""
 
@@ -142,7 +142,7 @@ fi
 DASHBOARD_URL="http://$LOCAL_IP:$HTTP_PORT"
 echo ""
 echo "========================================"
-echo "  Gamepad Bridge — Running!"
+echo "  KairoPad — Running!"
 echo "========================================"
 echo "  Dashboard: $DASHBOARD_URL"
 echo "  TCP port:  60001"

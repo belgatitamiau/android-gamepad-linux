@@ -189,7 +189,7 @@ class GamepadBridgeService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL_ID, "GamepadBridge", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL_ID, "KairoPad", NotificationManager.IMPORTANCE_LOW)
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(channel)
         }
@@ -197,7 +197,7 @@ class GamepadBridgeService : Service() {
 
     private fun buildNotification(): Notification {
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("GamepadBridge")
+            .setContentTitle("KairoPad")
             .setContentText("Gamepad forwarding active")
             .setSmallIcon(android.R.drawable.ic_menu_manage)
             .setOngoing(true)
