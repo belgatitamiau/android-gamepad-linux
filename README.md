@@ -95,4 +95,9 @@ server/.venv/bin/python -m pytest server/tests   # wire format, server side
 cd android && ./gradlew testDebugUnitTest       # wire format, app side
 ```
 
+Rumble check without a game (phone connected to the server):
+```bash
+server/.venv/bin/python server/tools/fftest.py          # five 600ms pulses on pad 0
+```
+
 MIT License

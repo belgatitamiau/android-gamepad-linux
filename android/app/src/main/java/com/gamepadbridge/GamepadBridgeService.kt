@@ -6,11 +6,13 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -221,23 +223,40 @@ class GamepadBridgeService : Service() {
                 vibrator.cancel()
                 return
             }
-            if (Build.VERSION.SDK_INT >= 26) {
-                val amplitude = maxOf(strong, weak).coerceIn(1, 255)
-                val effect = if (vibrator.hasAmplitudeControl()) {
-                    VibrationEffect.createOneShot(durationMs.toLong(), amplitude)
-                } else {
-                    VibrationEffect.createOneShot(
+            val amplitude = maxOf(strong, weak).coerceIn(1, 255)
+            when {
+                Build.VERSION.SDK_INT >= 33 -> {
+                    // Without a usage hint Android maps the call to UNKNOWN, and
+                    // devices with that channel turned off drop the vibration.
+                    val effect = VibrationEffect.createOneShot(
                         durationMs.toLong(),
-                        VibrationEffect.DEFAULT_AMPLITUDE
+                        if (vibrator.hasAmplitudeControl()) amplitude
+                        else VibrationEffect.DEFAULT_AMPLITUDE
+                    )
+                    val attrs = VibrationAttributes.Builder()
+                        .setUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK)
+                        .build()
+                    vibrator.vibrate(effect, attrs)
+                }
+                Build.VERSION.SDK_INT >= 26 -> {
+                    val effect = VibrationEffect.createOneShot(
+                        durationMs.toLong(),
+                        if (vibrator.hasAmplitudeControl()) amplitude
+                        else VibrationEffect.DEFAULT_AMPLITUDE
+                    )
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(
+                        effect,
+                        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
                     )
                 }
-                vibrator.vibrate(effect)
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(durationMs.toLong())
+                else -> {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(durationMs.toLong())
+                }
             }
-        } catch (_: Exception) {
-            // vibrator not available or permission missing
+        } catch (e: Exception) {
+            Log.w(TAG, "Vibration failed: ${e.message}")
         }
     }
 
