@@ -574,32 +574,6 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         }
     }
 
-    private fun updateGamepadDisplay() {
-        val srv = service ?: return
-        val mgr = srv.gamepadManager
-        val sb = StringBuilder()
-        for (slot in mgr.getActiveSlotIds()) {
-            mgr.getStateBySlot(slot)?.let { sb.append(it.debugString()).append('\n') }
-        }
-        if (sb.isEmpty()) sb.append("No gamepads detected\n")
-        sb.append("\nActive: ${mgr.getSlotCount()}/4\n")
-        runOnUiThread { updateUI() }
-    }
-
-    private fun listGamepads() {
-        val deviceIds = InputDevice.getDeviceIds()
-        for (id in deviceIds) {
-            val dev = InputDevice.getDevice(id)
-            if (dev != null && (dev.sources and GAMEPAD_SOURCES) != 0) {
-                val slot = service?.gamepadManager?.getOrAssignSlot(id) ?: continue
-                if (slot >= 0) {
-                    Log.i(TAG, "Found gamepad: ${dev.name} (id=$id) -> slot $slot")
-                }
-            }
-        }
-        updateGamepadDisplay()
-    }
-
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val kc = event.keyCode
         // Volume and media keys must pass through untouched
@@ -683,13 +657,9 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
                 KeyEvent.KEYCODE_DPAD_RIGHT -> state.buttons = if (pressed) state.buttons or 32768 else state.buttons and 32768.inv()
                 KeyEvent.KEYCODE_BUTTON_MODE -> state.buttons = if (pressed) state.buttons or 65536 else state.buttons and 65536.inv()
                 else -> {
-                    Log.v(TAG, "Unhandled key ${event.keyCode} from gamepad device #$deviceId")
-                    return
+                                return
                 }
             }
-            val action = if (pressed) "PRESS" else "RELEASE"
-            Log.v(TAG, "GP#$slot key=${event.keyCode} $action")
-            runOnUiThread { updateGamepadDisplay() }
         }
     }
 
@@ -747,8 +717,6 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             if (hatX < 0f) state.buttons = state.buttons or 16384
             if (hatX > 0f) state.buttons = state.buttons or 32768
 
-            Log.v(TAG, "GP#$slot axes out lx=${state.leftStickX} ly=${state.leftStickY} rx=${state.rightStickX} ry=${state.rightStickY} lt=${state.leftTrigger} rt=${state.rightTrigger}")
-            runOnUiThread { updateGamepadDisplay() }
         }
     }
 
@@ -760,17 +728,17 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
                 Log.i(TAG, "Gamepad added: ${dev.name} (id=$deviceId) -> slot $slot")
             }
         }
-        updateGamepadDisplay()
+        updateUI()
     }
 
     override fun onInputDeviceRemoved(deviceId: Int) {
         service?.gamepadManager?.releaseSlot(deviceId)
         deviceAxes.remove(deviceId)
-        updateGamepadDisplay()
+        updateUI()
     }
 
     override fun onInputDeviceChanged(deviceId: Int) {
-        updateGamepadDisplay()
+        updateUI()
     }
 
     companion object {

@@ -6,7 +6,6 @@ import time
 import socket
 import io
 import base64
-import hashlib
 import threading
 import os
 import sys
@@ -264,6 +263,7 @@ class VirtualGamepad:
         self.gamepad_id = gamepad_id
         self.device = None
         self._lock = threading.Lock()
+        self._last = None             # last emitted state signature
         self._effects = {}           # effect id -> (strong, weak, length_ms)
         self._on_rumble = on_rumble  # callback: (gamepad_id, strong, weak, duration_ms)
         self._create()
@@ -362,7 +362,12 @@ class VirtualGamepad:
     def update(self, state: GamepadState):
         if self.device is None:
             return
+        signature = (state.buttons, state.lx, state.ly, state.rx, state.ry, state.lt, state.rt)
         with self._lock:
+            if signature == self._last:
+                # Nothing changed: skip the whole event burst.
+                return
+            self._last = signature
             try:
                 if SYSTEM == "Linux":
                     d = self.device
@@ -441,8 +446,6 @@ class GamepadBridgeServer:
     def __init__(self):
         self.states = [GamepadState() for _ in range(self.MAX_GAMEPADS)]
         self.virtual = [VirtualGamepad(i, on_rumble=self._on_rumble) for i in range(self.MAX_GAMEPADS)]
-        self.ws_clients: set[asyncio.StreamWriter] = set()
-        self._ws_lock = threading.Lock()
         self._tcp_slots: dict[str, int] = {}  # addr -> server slot
         self._tcp_lock = threading.Lock()
         self._slot_writers: dict[int, tuple[asyncio.StreamWriter, asyncio.AbstractEventLoop]] = {}
@@ -570,7 +573,7 @@ class GamepadBridgeServer:
             except Exception:
                 pass
 
-    # -- HTTP / WebSocket handler (port 8080) ------------------------
+    # -- HTTP handler (port 8080) ------------------------------------
 
     async def handle_http(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         try:
@@ -589,8 +592,6 @@ class GamepadBridgeServer:
 
             if path in ('/dashboard', '/'):
                 await self._serve_dashboard(writer)
-            elif path == '/ws':
-                await self._handle_ws(reader, writer, headers)
             elif path == '/api/state':
                 await self._serve_api_state(writer)
             else:
@@ -640,95 +641,6 @@ class GamepadBridgeServer:
         ).encode() + data
         writer.write(resp)
         await writer.drain()
-
-    async def _handle_ws(self, reader, writer, headers):
-        key = headers.get('sec-websocket-key', '')
-        accept = self._ws_accept(key)
-        resp = (
-            'HTTP/1.1 101 Switching Protocols\r\n'
-            'Upgrade: websocket\r\n'
-            'Connection: Upgrade\r\n'
-            f'Sec-WebSocket-Accept: {accept}\r\n'
-            '\r\n'
-        ).encode()
-        try:
-            writer.write(resp)
-            await writer.drain()
-        except Exception:
-            return
-        self.ws_clients.add(writer)
-        print(f'[ws] Dashboard client connected ({len(self.ws_clients)} total)')
-        try:
-            while True:
-                frame = await asyncio.wait_for(self._read_ws_frame(reader), timeout=120)
-                if frame is None:
-                    break
-                opcode = frame['opcode']
-                payload = frame['payload']
-                if opcode == 0x8:
-                    break
-                if payload == 'ping':
-                    await self._send_ws(writer, 'pong')
-        except (asyncio.TimeoutError, ConnectionResetError, EOFError, asyncio.IncompleteReadError):
-            pass
-        finally:
-            self.ws_clients.discard(writer)
-            print(f'[ws] Dashboard client disconnected ({len(self.ws_clients)} total)')
-
-    # -- Broadcast timer (runs every 50ms in event loop) ------------
-
-    async def _broadcast_loop(self):
-        while True:
-            await asyncio.sleep(0.05)
-            if not self.ws_clients:
-                continue
-            states_list = [s.as_dict() for s in self.states]
-            payload = json.dumps({'gamepads': states_list})
-            tasks = [asyncio.create_task(self._send_ws(ws, payload)) for ws in list(self.ws_clients)]
-            if tasks:
-                await asyncio.wait(tasks, return_when=asyncio.ALL_COMPLETED)
-
-    @staticmethod
-    def _ws_accept(key: str) -> str:
-        GUID = '258EAFA5-E914-47DA-95CA-5AB5DC11B735'
-        sha1 = hashlib.sha1(key.encode() + GUID.encode()).digest()
-        return base64.b64encode(sha1).decode()
-
-    @staticmethod
-    async def _read_ws_frame(reader):
-        try:
-            b0, b1 = await reader.readexactly(2)
-        except asyncio.IncompleteReadError:
-            return None
-        opcode = b0 & 0x0F
-        masked = b1 & 0x80
-        length = b1 & 0x7F
-        if length == 126:
-            length = struct.unpack('>H', await reader.readexactly(2))[0]
-        elif length == 127:
-            length = struct.unpack('>Q', await reader.readexactly(8))[0]
-        mask = await reader.readexactly(4) if masked else b'\x00\x00\x00\x00'
-        payload = await reader.readexactly(length)
-        if masked:
-            payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
-        return {'opcode': opcode, 'payload': payload.decode('utf-8', errors='replace')}
-
-    @staticmethod
-    async def _send_ws(writer, text):
-        try:
-            data = text.encode('utf-8')
-            length = len(data)
-            if length < 126:
-                header = bytes([0x81, length])
-            elif length < 65536:
-                header = bytes([0x81, 126]) + struct.pack('>H', length)
-            else:
-                header = bytes([0x81, 127]) + struct.pack('>Q', length)
-            writer.write(header + data)
-            await writer.drain()
-        except Exception:
-            pass
-
 
 # -------------------------------------------------------------------
 # Dashboard HTML loader
@@ -831,7 +743,6 @@ async def main():
         async with asyncio.TaskGroup() as tg:
             tg.create_task(tcp_server.serve_forever())
             tg.create_task(http_server.serve_forever())
-            tg.create_task(srv._broadcast_loop())
             tg.create_task(_waiter())
     except BaseException:
         pass
