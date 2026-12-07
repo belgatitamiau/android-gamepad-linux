@@ -113,17 +113,11 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
                     connectTimeoutHandler.removeCallbacksAndMessages(null)
                     updateUI()
                 } else if (srv?.connectionError != null) {
-                    connectionError = srv.connectionError
-                    // retry if still within the 3s window (retryHost cleared by timeout handler)
-                    val h = retryHost
-                    val p = retryPort
-                    if (h != null && p > 0) {
-                        connectTimeoutHandler.postDelayed({
-                            if (!isConnected() && retryHost != null) {
-                                log("Retrying $h:$p...")
-                                service?.connect(h, p)
-                            }
-                        }, 500)
+                    // Only update error if timeout hasn't fired yet (retryHost still set).
+                    // After the timeout fires it shows its own error and calls disconnect,
+                    // so we don't want the disconnect's exception to overwrite it.
+                    if (retryHost != null) {
+                        connectionError = srv.connectionError
                     }
                 } else {
                     connectionError = null
