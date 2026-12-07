@@ -447,7 +447,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             optionsVisible = false
             rootLayout.setBackgroundColor(Color.BLACK)
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            batteryBar.visibility = if (batteryEnabled) View.VISIBLE else View.GONE
+            updateBatteryVisibility()
         } else {
             if (service?.connected == true) {
                 tvPlayerNumber.visibility = View.VISIBLE
@@ -462,7 +462,8 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     }
 
     private fun updateBatteryVisibility() {
-        batteryBar.visibility = if (batteryEnabled) View.VISIBLE else View.GONE
+        // Only while connected: the connect screen stays clean.
+        batteryBar.visibility = if (batteryEnabled && isConnected()) View.VISIBLE else View.GONE
     }
 
     private fun updateBatteryLevel() {
@@ -619,6 +620,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             blinkAnimator?.cancel()
         }
 
+        updateBatteryVisibility()
         applyTheme()
     }
 

@@ -317,11 +317,11 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintHorizontal_bias="0"/>
-    <!-- Battery level (theme accent, stays visible with the screen off) -->
+    <!-- Battery indicator (theme accent, stays visible with the screen off) -->
     <com.gamepadbridge.BatteryBar
         android:id="@+id/batteryBar"
-        android:layout_width="5dp"
-        android:layout_height="110dp"
+        android:layout_width="24dp"
+        android:layout_height="236dp"
         android:layout_marginStart="8dp"
         android:clickable="false"
         android:focusable="false"
