@@ -2,6 +2,7 @@ package com.gamepadbridge
 
 import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -11,6 +12,7 @@ import android.content.res.ColorStateList
 import android.animation.ObjectAnimator
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.hardware.input.InputManager
 import android.os.BatteryManager
@@ -26,6 +28,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.Window
 import android.view.WindowManager
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
@@ -424,26 +427,66 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     }
 
     private fun showColorPicker() {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val view = layoutInflater.inflate(R.layout.dialog_color_picker, null)
         val d = resources.displayMetrics.density
-        val side = (220 * d).toInt()
-        val bar = (20 * d).toInt()
-        val gap = (10 * d).toInt()
-        val picker = ColorPickerView(this)
-        picker.layoutParams = LinearLayout.LayoutParams(side, side + bar + gap)
-        picker.setColor(if (currentTheme == CUSTOM_THEME) customAccent else themeFor(currentTheme).accent)
-        AlertDialog.Builder(this)
-            .setTitle("Custom skin")
-            .setView(picker)
-            .setPositiveButton("Apply") { _, _ ->
-                val hsv = FloatArray(3)
-                Color.colorToHSV(picker.color, hsv)
-                // keep the accent readable on a dark UI
-                if (hsv[2] < 0.30f) hsv[2] = 0.30f
-                if (hsv[1] > 0.95f) hsv[1] = 0.95f
-                selectCustomTheme(Color.HSVToColor(hsv))
+        val current = themeFor(currentTheme)
+        view.background = GradientDrawable().apply {
+            cornerRadius = 18f * d
+            setColor((current.bg2 and 0x00FFFFFF) or 0xF4000000.toInt())
+            setStroke((1f * d).toInt().coerceAtLeast(1), (current.accent and 0x00FFFFFF) or 0x33000000)
+        }
+        dialog.setContentView(view)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.6f)
+        }
+
+        val picker = view.findViewById<ColorPickerView>(R.id.colorPicker)
+        val hex = view.findViewById<TextView>(R.id.pcHex)
+        val preview = view.findViewById<View>(R.id.pcPreview)
+        val cancel = view.findViewById<Button>(R.id.pcCancel)
+        val apply = view.findViewById<Button>(R.id.pcApply)
+
+        val accent = themeFor(currentTheme).accent
+        apply.background = GradientDrawable().apply {
+            cornerRadius = 9f * d
+            setColor(accent)
+        }
+        apply.setTextColor(if (Color.luminance(accent) > 0.5f) Color.BLACK else Color.WHITE)
+        cancel.background = GradientDrawable().apply {
+            cornerRadius = 9f * d
+            setStroke((1f * d).toInt().coerceAtLeast(1), accent)
+        }
+        cancel.setTextColor(accent)
+
+        fun showColor(color: Int) {
+            hex.text = "#%06X".format(color and 0xFFFFFF)
+            preview.background = GradientDrawable().apply {
+                cornerRadius = 10f * d
+                setColor(color)
+                setStroke((1f * d).toInt().coerceAtLeast(1), 0x33FFFFFF)
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        }
+
+        picker.setColor(if (currentTheme == CUSTOM_THEME) customAccent else accent)
+        picker.onColorChanged = { showColor(it) }
+        showColor(picker.color)
+
+        cancel.setOnClickListener { dialog.dismiss() }
+        apply.setOnClickListener {
+            val hsv = FloatArray(3)
+            Color.colorToHSV(picker.color, hsv)
+            // keep the accent readable on a dark UI
+            if (hsv[2] < 0.30f) hsv[2] = 0.30f
+            if (hsv[1] > 0.95f) hsv[1] = 0.95f
+            selectCustomTheme(Color.HSVToColor(hsv))
+            dialog.dismiss()
+        }
+
+        dialog.show()
     }
 
     private fun selectCustomTheme(color: Int) {

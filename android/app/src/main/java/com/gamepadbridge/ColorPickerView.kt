@@ -12,8 +12,8 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * Saturation/value square with a hue slider underneath. Touch to pick a
- * colour; [onColorChanged] fires on every move.
+ * Wide saturation/value area with a vertical hue slider on the right.
+ * Touch to pick a colour; [onColorChanged] fires on every move.
  */
 class ColorPickerView @JvmOverloads constructor(
     context: Context,
@@ -27,10 +27,10 @@ class ColorPickerView @JvmOverloads constructor(
     private var value = 0.9f
 
     private val density = resources.displayMetrics.density
-    private val hueBarHeight = 20f * density
+    private val hueBarWidth = 20f * density
     private val gap = 10f * density
 
-    private val squareRect = RectF()
+    private val svRect = RectF()
     private val hueRect = RectF()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -58,56 +58,58 @@ class ColorPickerView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val side = minOf(w.toFloat(), h - hueBarHeight - gap).coerceAtLeast(1f)
-        squareRect.set(0f, 0f, side, side)
-        hueRect.set(0f, squareRect.bottom + gap, w.toFloat(), h.toFloat())
+        val svWidth = (w - hueBarWidth - gap).coerceAtLeast(1f)
+        svRect.set(0f, 0f, svWidth, h.toFloat())
+        hueRect.set(w - hueBarWidth, 0f, w.toFloat(), h.toFloat())
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (squareRect.isEmpty) return
+        if (svRect.isEmpty) return
 
         // hue base, then saturation (white -> transparent), then value
         paint.shader = null
         paint.color = Color.HSVToColor(floatArrayOf(hue, 1f, 1f))
-        canvas.drawRect(squareRect, paint)
+        canvas.drawRect(svRect, paint)
 
         paint.shader = LinearGradient(
-            squareRect.left, squareRect.top, squareRect.right, squareRect.top,
+            svRect.left, svRect.top, svRect.right, svRect.top,
             Color.WHITE, 0x00FFFFFF, Shader.TileMode.CLAMP
         )
-        canvas.drawRect(squareRect, paint)
+        canvas.drawRect(svRect, paint)
 
         paint.shader = LinearGradient(
-            squareRect.left, squareRect.top, squareRect.left, squareRect.bottom,
+            svRect.left, svRect.top, svRect.left, svRect.bottom,
             0x00000000, 0xFF000000.toInt(), Shader.TileMode.CLAMP
         )
-        canvas.drawRect(squareRect, paint)
+        canvas.drawRect(svRect, paint)
         paint.shader = null
 
-        // hue slider
+        // vertical hue slider
         val colors = intArrayOf(
             0xFFFF0000.toInt(), 0xFFFFFF00.toInt(), 0xFF00FF00.toInt(),
             0xFF00FFFF.toInt(), 0xFF0000FF.toInt(), 0xFFFF00FF.toInt(), 0xFFFF0000.toInt()
         )
         paint.shader = LinearGradient(
-            hueRect.left, hueRect.top, hueRect.right, hueRect.top,
+            hueRect.left, hueRect.top, hueRect.left, hueRect.bottom,
             colors, null, Shader.TileMode.CLAMP
         )
-        val radius = hueBarHeight / 2f
-        canvas.drawRoundRect(hueRect, radius, radius, paint)
+        canvas.drawRoundRect(hueRect, hueBarWidth / 2f, hueBarWidth / 2f, paint)
         paint.shader = null
 
-        // selection markers
-        val mx = squareRect.left + saturation * squareRect.width()
-        val my = squareRect.top + (1f - value) * squareRect.height()
-        canvas.drawCircle(mx, my, 7f * density, markerShadow)
-        canvas.drawCircle(mx, my, 7f * density, markerPaint)
+        // selection markers (kept fully inside their tracks)
+        val mr = 7f * density
+        val mx = (svRect.left + saturation * svRect.width())
+            .coerceIn(svRect.left + mr, svRect.right - mr)
+        val my = (svRect.top + (1f - value) * svRect.height())
+            .coerceIn(svRect.top + mr, svRect.bottom - mr)
+        canvas.drawCircle(mx, my, mr, markerShadow)
+        canvas.drawCircle(mx, my, mr, markerPaint)
 
-        val hx = hueRect.left + (hue / 360f) * hueRect.width()
-        val hy = hueRect.centerY()
-        val hr = hueBarHeight / 2f - 1f
-        canvas.drawCircle(hx, hy, hr, markerShadow)
-        canvas.drawCircle(hx, hy, hr, markerPaint)
+        val hr = hueBarWidth / 2f - 1f
+        val hy = (hueRect.top + (hue / 360f) * hueRect.height())
+            .coerceIn(hueRect.top + hr, hueRect.bottom - hr)
+        canvas.drawCircle(hueRect.centerX(), hy, hr, markerShadow)
+        canvas.drawCircle(hueRect.centerX(), hy, hr, markerPaint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -115,11 +117,11 @@ class ColorPickerView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
                 val x = event.x.coerceIn(0f, width.toFloat())
                 val y = event.y.coerceIn(0f, height.toFloat())
-                if (y <= squareRect.bottom) {
-                    saturation = ((x - squareRect.left) / squareRect.width()).coerceIn(0f, 1f)
-                    value = 1f - ((y - squareRect.top) / squareRect.height()).coerceIn(0f, 1f)
-                } else if (y >= hueRect.top) {
-                    hue = ((x - hueRect.left) / hueRect.width()).coerceIn(0f, 1f) * 360f
+                if (x <= svRect.right) {
+                    saturation = (x / svRect.width()).coerceIn(0f, 1f)
+                    value = 1f - (y / svRect.height()).coerceIn(0f, 1f)
+                } else if (x >= hueRect.left) {
+                    hue = ((y - hueRect.top) / hueRect.height()).coerceIn(0f, 1f) * 360f
                 }
                 invalidate()
                 onColorChanged?.invoke(color)
