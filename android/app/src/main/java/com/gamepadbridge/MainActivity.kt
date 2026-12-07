@@ -28,6 +28,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
@@ -75,11 +76,13 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private lateinit var themeBlue: View
     private lateinit var themeYellow: View
     private lateinit var themeGreen: View
+    private lateinit var themeCustom: View
     private lateinit var themeBlackO: View
     private lateinit var themePinkO: View
     private lateinit var themeBlueO: View
     private lateinit var themeYellowO: View
     private lateinit var themeGreenO: View
+    private lateinit var themeCustomO: View
     private val allThemeViews = mutableListOf<View>()
 
     private var service: GamepadBridgeService? = null
@@ -93,8 +96,8 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private var connectionError: String? = null
     private var pixelTypeface: Typeface? = null
     private val sbLog = StringBuilder()
-    private val GAMEPAD_SOURCES = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK
     private var currentTheme = 0
+    private var customAccent = 0xFF3B82F6.toInt()
     private lateinit var gestureDetector: GestureDetector
     private val uiHandler = Handler(Looper.getMainLooper())
 
@@ -201,13 +204,15 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         themeBlue = findViewById(R.id.themeBlue)
         themeYellow = findViewById(R.id.themeYellow)
         themeGreen = findViewById(R.id.themeGreen)
+        themeCustom = findViewById(R.id.themeCustom)
         themeBlackO = findViewById(R.id.themeBlackO)
         themePinkO = findViewById(R.id.themePinkO)
         themeBlueO = findViewById(R.id.themeBlueO)
         themeYellowO = findViewById(R.id.themeYellowO)
         themeGreenO = findViewById(R.id.themeGreenO)
-        allThemeViews.addAll(listOf(themeBlack, themePink, themeBlue, themeYellow, themeGreen,
-            themeBlackO, themePinkO, themeBlueO, themeYellowO, themeGreenO))
+        themeCustomO = findViewById(R.id.themeCustomO)
+        allThemeViews.addAll(listOf(themeBlack, themePink, themeBlue, themeYellow, themeGreen, themeCustom,
+            themeBlackO, themePinkO, themeBlueO, themeYellowO, themeGreenO, themeCustomO))
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.setOnSystemUiVisibilityChangeListener { visibility ->
@@ -242,7 +247,8 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             etHost.setText(savedHost)
             etPort.setText(prefs.getInt("port", 60001).toString())
         }
-        currentTheme = prefs.getInt("theme", 0).coerceIn(0, 4)
+        currentTheme = prefs.getInt("theme", 0).coerceIn(0, CUSTOM_THEME)
+        customAccent = prefs.getInt("custom_accent", customAccent)
         val vibrateOn = prefs.getBoolean("vibrate", true)
         swVibrate.isChecked = vibrateOn
         service?.vibrationEnabled = vibrateOn
@@ -260,11 +266,13 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         themeBlue.setOnClickListener { selectTheme(2) }
         themeYellow.setOnClickListener { selectTheme(3) }
         themeGreen.setOnClickListener { selectTheme(4) }
+        themeCustom.setOnClickListener { showColorPicker() }
         themeBlackO.setOnClickListener { selectTheme(0) }
         themePinkO.setOnClickListener { selectTheme(1) }
         themeBlueO.setOnClickListener { selectTheme(2) }
         themeYellowO.setOnClickListener { selectTheme(3) }
         themeGreenO.setOnClickListener { selectTheme(4) }
+        themeCustomO.setOnClickListener { showColorPicker() }
 
         tvOptions.setOnClickListener { toggleOptions() }
         btnCloseOptions.setOnClickListener { toggleOptions() }
@@ -373,11 +381,77 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         currentTheme = index
         prefs.edit().putInt("theme", index).apply()
         applyTheme()
-        log("Skin: ${themes[index].name}")
+        log("Skin: ${themeFor(index).name}")
+    }
+
+    private fun themeFor(index: Int): ThemeColors =
+        if (index == CUSTOM_THEME) customThemeColors(customAccent) else themes[index]
+
+    private fun customThemeColors(accent: Int): ThemeColors {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(accent, hsv)
+        val hue = hsv[0]
+        fun of(sat: Float, value: Float) = Color.HSVToColor(
+            floatArrayOf(hue, sat.coerceIn(0f, 1f), value.coerceIn(0f, 1f))
+        )
+        return ThemeColors(
+            bg = of(0.35f, 0.07f),
+            bg2 = of(0.32f, 0.12f),
+            accent = accent,
+            accent2 = of(hsv[1] * 0.9f, hsv[2] * 0.72f),
+            text = of(0.08f, 0.93f),
+            text2 = of(0.28f, 0.62f),
+            name = "Custom"
+        )
+    }
+
+    private fun applyCustomSwatch() {
+        val rainbow = intArrayOf(
+            0xFFEF4444.toInt(), 0xFFF59E0B.toInt(), 0xFFEAB308.toInt(),
+            0xFF22C55E.toInt(), 0xFF06B6D4.toInt(), 0xFF3B82F6.toInt(), 0xFF8B5CF6.toInt()
+        )
+        listOf(themeCustom, themeCustomO).forEach { view ->
+            view.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                colors = rainbow
+            }
+        }
+    }
+
+    private fun showColorPicker() {
+        val d = resources.displayMetrics.density
+        val side = (220 * d).toInt()
+        val bar = (20 * d).toInt()
+        val gap = (10 * d).toInt()
+        val picker = ColorPickerView(this)
+        picker.layoutParams = LinearLayout.LayoutParams(side, side + bar + gap)
+        picker.setColor(if (currentTheme == CUSTOM_THEME) customAccent else themeFor(currentTheme).accent)
+        AlertDialog.Builder(this)
+            .setTitle("Custom skin")
+            .setView(picker)
+            .setPositiveButton("Apply") { _, _ ->
+                val hsv = FloatArray(3)
+                Color.colorToHSV(picker.color, hsv)
+                // keep the accent readable on a dark UI
+                if (hsv[2] < 0.30f) hsv[2] = 0.30f
+                if (hsv[1] > 0.95f) hsv[1] = 0.95f
+                selectCustomTheme(Color.HSVToColor(hsv))
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun selectCustomTheme(color: Int) {
+        customAccent = color
+        currentTheme = CUSTOM_THEME
+        prefs.edit().putInt("custom_accent", color).putInt("theme", CUSTOM_THEME).apply()
+        applyTheme()
+        log("Skin: custom #%06X".format(color and 0xFFFFFF))
     }
 
     private fun applyTheme() {
-        val t = themes[currentTheme]
+        val t = themeFor(currentTheme)
+        applyCustomSwatch()
         rootLayout.setBackgroundColor(t.bg)
         setViewBg(connectPanel, t.bg2)
         setViewBg(optionsPanel, (t.bg and 0x00FFFFFF) or 0xCC000000.toInt())
@@ -420,7 +494,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         tvOptions.background = optStyle
 
         allThemeViews.forEachIndexed { i, v ->
-            val themeIdx = i % 5
+            val themeIdx = i % 6
             val bg = v.background?.mutate()
             if (bg is GradientDrawable) {
                 bg.setStroke(if (themeIdx == currentTheme) 3 else 2, if (themeIdx == currentTheme) 0xFFFFFFFF.toInt() else t.text2)
@@ -550,6 +624,12 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         return service?.connected == true
     }
 
+    /** SOURCE_GAMEPAD and SOURCE_KEYBOARD share the BUTTON class bit, so the
+     *  source must match the whole gamepad/joystick mask, not a single bit. */
+    private fun isGamepadSource(source: Int): Boolean =
+        (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+
     private fun updateUI() {
         if (screenOff) {
             applyScreenOff()
@@ -644,7 +724,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             kc == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
             return super.dispatchKeyEvent(event)
         }
-        if (event.source and GAMEPAD_SOURCES != 0) {
+        if (isGamepadSource(event.source)) {
             handleGamepadKey(event)
             return true
         }
@@ -652,7 +732,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (event.source and GAMEPAD_SOURCES != 0) {
+        if (isGamepadSource(event.source)) {
             handleGamepadMotion(event)
             return true
         }
@@ -660,7 +740,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (event != null && event.source and GAMEPAD_SOURCES != 0) {
+        if (event != null && isGamepadSource(event.source)) {
             handleGamepadKey(event)
             return true
         }
@@ -668,7 +748,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
-        if (event != null && event.source and GAMEPAD_SOURCES != 0) {
+        if (event != null && isGamepadSource(event.source)) {
             handleGamepadKey(event)
             return true
         }
@@ -676,7 +756,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     }
 
     override fun onGenericMotionEvent(event: MotionEvent?): Boolean {
-        if (event != null && event.source and GAMEPAD_SOURCES != 0) {
+        if (event != null && isGamepadSource(event.source)) {
             handleGamepadMotion(event)
             return true
         }
@@ -785,7 +865,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
 
     override fun onInputDeviceAdded(deviceId: Int) {
         val dev = InputDevice.getDevice(deviceId)
-        if (dev != null && (dev.sources and GAMEPAD_SOURCES) != 0) {
+        if (dev != null && isGamepadSource(dev.sources)) {
             val slot = service?.gamepadManager?.getOrAssignSlot(deviceId) ?: return
             if (slot >= 0) {
                 Log.i(TAG, "Gamepad added: ${dev.name} (id=$deviceId) -> slot $slot")
@@ -807,5 +887,6 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     companion object {
         private const val TAG = "GamepadBridge"
         private const val PREFS_NAME = "gb_prefs"
+        private const val CUSTOM_THEME = 5
     }
 }

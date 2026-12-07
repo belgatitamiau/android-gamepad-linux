@@ -101,6 +101,7 @@
             <View android:id="@+id/themeBlue" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/circle_blue" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
             <View android:id="@+id/themeYellow" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/circle_yellow" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
             <View android:id="@+id/themeGreen" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/circle_green" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
+            <View android:id="@+id/themeCustom" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/circle_custom" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
         </LinearLayout>
         <View
             android:layout_width="match_parent"
@@ -215,6 +216,7 @@
             <View android:id="@+id/themeBlueO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_blue" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
             <View android:id="@+id/themeYellowO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_yellow" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
             <View android:id="@+id/themeGreenO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_green" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
+            <View android:id="@+id/themeCustomO" android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/circle_custom" android:layout_marginHorizontal="3dp" android:clickable="true" android:focusable="true"/>
         </LinearLayout>
         <!-- Log toggle -->
         <Button
@@ -321,7 +323,7 @@
     <com.gamepadbridge.BatteryBar
         android:id="@+id/batteryBar"
         android:layout_width="24dp"
-        android:layout_height="236dp"
+        android:layout_height="240dp"
         android:layout_marginStart="8dp"
         android:clickable="false"
         android:focusable="false"
