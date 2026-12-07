@@ -135,6 +135,17 @@ cd android && ./gradlew testDebugUnitTest           # formato do pacote
 cd android && ./gradlew assembleDebug
 ```
 
+### Modo dev do painel
+
+Desenhar o painel fica mais fácil quando você pode apontar as coisas:
+
+```bash
+pnpm dev      # http://127.0.0.1:8090, camada de notas + recarga automática
+pnpm notes    # lista as notas no terminal
+```
+
+Clique em **Anotar** (ou `Alt+N`), toque em qualquer elemento e escreva o que deve mudar. As notas vão para `notes/dashboard-notes.json` e ficam fora do git.
+
 Requer JDK 17 (o Gradle 8.11.1 não roda em Java 25+) e Android SDK 34.
 
 ## Perguntas frequentes

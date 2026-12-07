@@ -135,6 +135,17 @@ cd android && ./gradlew testDebugUnitTest           # wire format
 cd android && ./gradlew assembleDebug
 ```
 
+### Dashboard dev mode
+
+Designing the dashboard is easier when you can point at things:
+
+```bash
+pnpm dev      # http://127.0.0.1:8090, notes overlay + live reload
+pnpm notes    # list the notes in the terminal
+```
+
+Press **Anotar** (or `Alt+N`), click any element and write what should change. Notes are saved to `notes/dashboard-notes.json` and stay out of git.
+
 Requires JDK 17 (Gradle 8.11.1 does not run on Java 25+) and Android SDK 34.
 
 ## FAQ

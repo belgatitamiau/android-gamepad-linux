@@ -135,6 +135,17 @@ cd android && ./gradlew testDebugUnitTest           # formato del paquete
 cd android && ./gradlew assembleDebug
 ```
 
+### Modo desarrollo del panel
+
+Diseñar el panel es más fácil cuando podés señalar las cosas:
+
+```bash
+pnpm dev      # http://127.0.0.1:8090, capa de notas + recarga automática
+pnpm notes    # lista las notas en la terminal
+```
+
+Apretá **Anotar** (o `Alt+N`), tocá cualquier elemento y escribí qué querés cambiar. Las notas quedan en `notes/dashboard-notes.json` y fuera de git.
+
 Requiere JDK 17 (Gradle 8.11.1 no funciona en Java 25+) y Android SDK 34.
 
 ## Preguntas frecuentes

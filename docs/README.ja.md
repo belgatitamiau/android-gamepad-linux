@@ -135,6 +135,17 @@ cd android && ./gradlew testDebugUnitTest           # ワイヤーフォーマ�
 cd android && ./gradlew assembleDebug
 ```
 
+### ダッシュボードの開発モード
+
+ダッシュボードは、指差して伝えられると作りやすい:
+
+```bash
+pnpm dev      # http://127.0.0.1:8090、ノート用オーバーレイ + 自動リロード
+pnpm notes    # ターミナルでノートを一覧
+```
+
+**Anotar**（または `Alt+N`）を押し、要素をクリックして変えたいことを書きます。ノートは `notes/dashboard-notes.json` に保存され、git には入りません。
+
 JDK 17（Gradle 8.11.1 は Java 25 以上では動作しません）と Android SDK 34 が必要です。
 
 ## よくある質問

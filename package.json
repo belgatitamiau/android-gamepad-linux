@@ -1,0 +1,9 @@
+{
+  "name": "kairopad",
+  "private": true,
+  "description": "KairoPad dashboard dev tools",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "notes": "node scripts/notes.mjs"
+  }
+}
