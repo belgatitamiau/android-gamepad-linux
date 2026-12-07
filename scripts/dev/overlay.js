@@ -26,7 +26,7 @@
     <form id="kp-composer" hidden>
       <header>
         <div id="kp-where">
-          <b>Elemento</b>
+          <b id="kp-where-label">Elemento</b>
           <code id="kp-sel"></code>
         </div>
         <button id="kp-close" type="button" aria-label="Cerrar">×</button>
@@ -44,10 +44,11 @@
       <header>
         <strong>Notas</strong>
         <span id="kp-panel-count"></span>
+        <button id="kp-new" type="button" title="Agregar una nota general">+ nota</button>
         <button id="kp-panel-close" type="button" aria-label="Cerrar">×</button>
       </header>
       <ul id="kp-list"></ul>
-      <p id="kp-empty" hidden>No hay notas todavía.</p>
+      <p id="kp-empty" hidden>No hay notas todavía. Usá “+ nota”.</p>
       <footer id="kp-panel-foot">Se leen con <code>pnpm notes</code></footer>
     </aside>
 
@@ -63,6 +64,7 @@
     exit: $('#kp-exit'),
     composer: $('#kp-composer'),
     where: $('#kp-where'),
+    whereLabel: $('#kp-where-label'),
     sel: $('#kp-sel'),
     preview: $('#kp-preview'),
     body: $('#kp-body'),
@@ -74,10 +76,11 @@
     empty: $('#kp-empty'),
     panelCount: $('#kp-panel-count'),
     panelClose: $('#kp-panel-close'),
+    newBtn: $('#kp-new'),
     toast: $('#kp-toast'),
   };
 
-  const state = { on: false, pending: null, hovered: null, toastTimer: null };
+  const state = { on: false, pending: null, kind: 'element', hovered: null, toastTimer: null };
   const device = () => (window.matchMedia('(max-width: 720px)').matches ? 'celular' : 'compu');
 
   function selectorFor(el) {
@@ -175,7 +178,10 @@
   }
 
   function openComposer(el) {
+    state.kind = 'element';
     state.pending = describe(el);
+    ui.whereLabel.textContent = 'Elemento';
+    ui.sel.hidden = false;
     ui.sel.textContent = state.pending.path;
     ui.sel.title = state.pending.selector;
     ui.preview.textContent = state.pending.text ? `“${state.pending.text}”` : '';
@@ -186,10 +192,25 @@
     ui.body.focus();
   }
 
+  function openGeneralComposer() {
+    state.kind = 'general';
+    state.pending = null;
+    ui.whereLabel.textContent = 'Nota general';
+    ui.sel.hidden = true;
+    ui.preview.textContent = '';
+    ui.body.value = '';
+    ui.save.disabled = true;
+    ui.composer.hidden = false;
+    clearHover();
+    ui.body.focus();
+  }
+
   function closeComposer() {
     if (ui.composer.hidden) return;
     ui.composer.hidden = true;
     state.pending = null;
+    state.kind = 'element';
+    ui.sel.hidden = false;
     ui.body.value = '';
     ui.save.disabled = true;
     clearHover();
@@ -197,13 +218,17 @@
 
   async function saveNote() {
     const body = compact(ui.body.value);
-    if (!body || !state.pending) return;
+    if (!body) return;
+    const base = state.kind === 'general'
+      ? { selector: '', path: '', tag: '', text: '', pos: '', viewport: `${window.innerWidth}x${window.innerHeight}` }
+      : state.pending;
+    if (!base) return;
     ui.save.disabled = true;
     try {
       const res = await fetch('/__dev/notes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...state.pending, body, url: location.href, device: device() }),
+        body: JSON.stringify({ ...base, body, url: location.href, device: device() }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
       const note = await res.json();
@@ -241,19 +266,22 @@
       const done = (n) => (n.status === 'done' ? 1 : 0);
       return done(a) - done(b) || b.id - a.id;
     });
-    ui.list.innerHTML = ordered.map((n) => `
+    ui.list.innerHTML = ordered.map((n) => {
+      const hasTarget = Boolean(n.selector);
+      return `
       <li class="${n.status === 'done' ? 'done' : ''}">
         <div class="kp-note-main">
-          <div class="kp-note-where" title="${esc(n.selector)}">${esc(n.path || n.selector)}</div>
+          <div class="kp-note-where" title="${esc(hasTarget ? n.selector : 'Nota general')}">${hasTarget ? esc(n.path || n.selector) : 'General'}</div>
           <p class="kp-note-body">${esc(n.body)}</p>
           <small class="kp-note-meta">${n.text ? `“${esc(n.text)}” · ` : ''}${n.device === 'celular' ? 'celular · ' : ''}#${n.id}</small>
         </div>
         <div class="kp-note-actions">
-          <button type="button" data-show="${esc(n.selector)}" title="Ver el elemento">ver</button>
+          ${hasTarget ? `<button type="button" data-show="${esc(n.selector)}" title="Ver el elemento">ver</button>` : ''}
           <button type="button" data-toggle="${n.id}" title="${n.status === 'done' ? 'Reabrir' : 'Marcar resuelta'}">${n.status === 'done' ? '↺' : '✓'}</button>
           <button type="button" data-del="${n.id}" title="Borrar">✕</button>
         </div>
-      </li>`).join('');
+      </li>`;
+    }).join('');
     ui.empty.hidden = ordered.length > 0;
   }
 
@@ -269,6 +297,7 @@
     }
   });
   ui.panelClose.addEventListener('click', () => { ui.panel.hidden = true; });
+  ui.newBtn.addEventListener('click', openGeneralComposer);
 
   ui.body.addEventListener('input', () => { ui.save.disabled = !compact(ui.body.value); });
   ui.composer.addEventListener('submit', (e) => { e.preventDefault(); saveNote(); });

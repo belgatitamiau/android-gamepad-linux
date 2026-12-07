@@ -294,6 +294,20 @@ body.kp-annotating .wrap * {
   font-size: 11.5px;
 }
 
+#kp-new {
+  padding: 4px 9px;
+  border: 1px solid var(--kp-line-2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--kp-text);
+  font-size: 11.5px;
+}
+
+#kp-new:hover {
+  border-color: var(--kp-accent);
+  color: var(--kp-accent);
+}
+
 #kp-list {
   flex: 1;
   margin: 0;
