@@ -2,161 +2,487 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Gamepad Bridge</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GamepadBridge</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0d10'/%3E%3Cpath d='M9 12h14a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4h-1.6l-2-3a2 2 0 0 0-3.4 0l-2 3H9a4 4 0 0 1-4-4v-2a4 4 0 0 1 4-4z' fill='%23a3e635'/%3E%3C/svg%3E">
 <style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{background:#3d2028;color:#e8c8d0;font-family:'Segoe UI',sans-serif;padding:10px;min-height:100vh}
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
-h1{font-size:1.4rem;color:#ff85b4;text-align:center;margin-bottom:10px;font-family:'Press Start 2P',monospace;letter-spacing:1px}
-.gw{position:relative;margin-bottom:8px}
-.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#qrOver{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10;background:#4d2832ec;border-radius:12px;padding:4px;border:1px solid #ff85b455;text-align:center;backdrop-filter:blur(4px);transition:opacity .3s}
-#qrOver img{width:260px;height:260px;background:#fff;border-radius:6px;display:block}
-#qrOver .l{font-size:1rem;color:#c09098;margin-top:2px}
-#qrTog{position:absolute;top:4px;right:4px;background:none;border:none;color:#ff85b4;font-size:.9rem;cursor:pointer;z-index:12;line-height:1;padding:2px 6px;border-radius:4px}
-#qrTog:hover{background:#ff85b422}
-#qrBtn{display:none;position:fixed;bottom:12px;right:12px;z-index:20;background:#ff85b4;color:#1a0a12;border:none;border-radius:8px;padding:8px 12px;font-size:.7rem;font-weight:600;cursor:pointer}
-#qrBtn:hover{background:#e86a98}
-.gc{background:#4d2832;border-radius:10px;padding:12px 28px;border:1px solid #ff85b433;display:flex;flex-direction:column;min-height:340px}
-.gc .nc{font-size:1rem;color:#c09098;margin:auto;text-align:center}
-.gp{display:flex;flex-direction:column;flex:1}
-.gp-h{font-size:.65rem;color:#ff85b4;text-align:center;letter-spacing:1px;margin-bottom:4px}
-.gp-row{display:flex;justify-content:space-between;align-items:center;gap:4px}
-.gp-st{position:relative;width:120px;height:120px;flex-shrink:0}
-.gp-st canvas{width:120px;height:120px;display:block}
-.gp-mb{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
-.gp-mb>div{padding:6px 32px;border-radius:6px;font-size:.75rem;background:#3d2028;color:#b08890;font-weight:600;text-align:center}
-.gp-mb>div.on{background:#ff85b4;color:#2a1018}
-.gp-tg{flex:1;height:12px;background:#3d2028;border-radius:6px;overflow:hidden}
-.gp-tg>div{height:100%;background:linear-gradient(90deg,#ff85b4,#e86a98);border-radius:6px}
-.gp-dp{display:grid;grid-template-columns:34px 34px 34px;grid-template-rows:34px 34px 34px;gap:2px;justify-content:center}
-.gp-dp>[data-d=up]{grid-column:2;grid-row:1}
-.gp-dp>[data-d=left]{grid-column:1;grid-row:2}
-.gp-dp>[data-d=neutral]{grid-column:2;grid-row:2}
-.gp-dp>[data-d=right]{grid-column:3;grid-row:2}
-.gp-dp>[data-d=down]{grid-column:2;grid-row:3}
-.gp-dp>div{width:34px;height:34px;border-radius:5px;background:#3d2028;display:flex;align-items:center;justify-content:center;font-size:.65rem;color:#b08890}
-.gp-dp>div.on{background:#ff85b4;color:#2a1018}
-.gp-ab{display:grid;grid-template-columns:34px 34px 34px;grid-template-rows:34px 34px 34px;gap:0;justify-content:center;align-items:center}
-.gp-ab>div{width:34px;height:34px;border-radius:50%;background:#3d2028;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;color:#b08890}
-.gp-ab>.y{grid-column:2;grid-row:1}
-.gp-ab>.x{grid-column:1;grid-row:2}
-.gp-ab>.b{grid-column:3;grid-row:2}
-.gp-ab>.a{grid-column:2;grid-row:3}
-.gp-ab>div.on{color:#fff}
-.gp-ab .a{background:#1a5a2a}
-.gp-ab .a.on{background:#3aff5a}
-.gp-ab .b{background:#5a1a1a}
-.gp-ab .b.on{background:#ff3a3a}
-.gp-ab .x{background:#1a1a5a}
-.gp-ab .x.on{background:#3a3aff}
-.gp-ab .y{background:#5a5a1a}
-.gp-ab .y.on{background:#ffff3a}
-.gp-c{display:flex;flex-direction:column;align-items:center;gap:6px}
-.gp-cbtn{padding:8px 20px;border-radius:6px;font-size:.75rem;background:#3d2028;color:#b08890;font-weight:600;text-align:center}
-.gp-cbtn.on{background:#ff85b4;color:#2a1018}
+  :root {
+    --bg: #0b0d10;
+    --panel: #12161b;
+    --panel-2: #171c22;
+    --line: #232b34;
+    --text: #e6edf3;
+    --muted: #8b98a5;
+    --faint: #5c6874;
+    --accent: #a3e635;
+    --accent-dim: #6f9a24;
+    --danger: #f87171;
+    --p1: #22c55e;
+    --p2: #3b82f6;
+    --p3: #ec4899;
+    --p4: #eab308;
+    --radius: 14px;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 20px 40px; }
 
-.sg{display:grid;grid-template-columns:1fr 1fr;gap:2px}
-.sl{font-size:.5rem;color:#c09098}
-.sv{font-size:.6rem;font-weight:600;color:#e8c8d0}
-#lat{color:#ff85b4;font-family:monospace;font-size:.7rem}
+  /* ---------- header ---------- */
+  .top {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 14px 0 18px; border-bottom: 1px solid var(--line); margin-bottom: 22px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 16px; }
+  .brand svg { width: 26px; height: 26px; }
+  .ver {
+    font-size: 11px; font-weight: 600; color: var(--faint);
+    border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px;
+  }
+  .spacer { flex: 1; }
+  .pill-status {
+    display: inline-flex; align-items: center; gap: 8px;
+    border: 1px solid var(--line); background: var(--panel);
+    border-radius: 999px; padding: 5px 12px; font-size: 12px; color: var(--muted);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent-dim); }
+  .pill-status.bad .dot { background: var(--danger); box-shadow: 0 0 8px #7f1d1d; }
+  .addr {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 5px 6px 5px 12px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px;
+  }
+  .addr button {
+    font: inherit; font-size: 11.5px; color: var(--accent);
+    background: transparent; border: 1px solid var(--line); border-radius: 7px;
+    padding: 3px 9px; cursor: pointer;
+  }
+  .addr button:hover { border-color: var(--accent-dim); }
+
+  /* ---------- layout ---------- */
+  .cols { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .sec-head {
+    display: flex; align-items: baseline; gap: 10px;
+    padding: 14px 16px 12px; border-bottom: 1px solid var(--line);
+  }
+  .sec-head h2 { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: .02em; }
+  .sec-head .hint { font-size: 12px; color: var(--muted); }
+
+  /* ---------- pairing ---------- */
+  .pair { padding-bottom: 16px; }
+  .qr {
+    margin: 16px auto 12px; width: 236px; height: 236px; padding: 10px;
+    background: #fff; border-radius: 12px; display: block;
+  }
+  .pair-addr {
+    text-align: center; font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 13px; color: var(--text); margin: 0 0 14px; user-select: all;
+  }
+  .steps { margin: 0; padding: 0 16px; list-style: none; counter-reset: step; }
+  .steps li {
+    counter-increment: step; position: relative;
+    padding: 0 0 10px 30px; font-size: 12.5px; color: var(--muted);
+  }
+  .steps li::before {
+    content: counter(step);
+    position: absolute; left: 0; top: 0;
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 1px solid var(--line); color: var(--muted);
+    font-size: 11px; text-align: center; line-height: 19px;
+  }
+  .steps strong { color: var(--text); font-weight: 600; }
+
+  /* ---------- players ---------- */
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px; }
+  .card {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px; min-height: 292px; display: flex; flex-direction: column; gap: 10px;
+    transition: border-color .2s ease, opacity .2s ease;
+  }
+  .card.live { border-color: #2b3a22; }
+  .card.empty { opacity: .62; }
+  .topline { display: flex; align-items: center; gap: 8px; }
+  .badge {
+    font-size: 11px; font-weight: 700; letter-spacing: .03em;
+    color: #0b0d10; border-radius: 6px; padding: 2px 7px; background: var(--faint);
+  }
+  .card[data-slot="0"] .badge { background: var(--p1); }
+  .card[data-slot="1"] .badge { background: var(--p2); }
+  .card[data-slot="2"] .badge { background: var(--p3); }
+  .card[data-slot="3"] .badge { background: var(--p4); }
+  .dev {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 10.5px;
+    color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;
+  }
+  .hz { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .rumble-tag {
+    font-size: 10.5px; font-weight: 650; color: var(--accent);
+    border: 1px solid var(--accent-dim); border-radius: 999px; padding: 1px 7px;
+    opacity: 0; transition: opacity .15s ease;
+  }
+  .card.rumble .rumble-tag { opacity: 1; }
+  .waiting {
+    margin: auto; text-align: center; color: var(--faint); font-size: 12.5px;
+  }
+
+  /* ---------- pad visual ---------- */
+  .pad { display: none; flex-direction: column; gap: 8px; }
+  .card.live .pad { display: flex; flex: 1; justify-content: center; }
+  .card.live .waiting { display: none; }
+  .shoulders { display: flex; justify-content: space-between; padding: 0 4px; }
+  .pill {
+    font-size: 10px; font-weight: 650; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 6px; padding: 2px 12px;
+    transition: all .1s ease;
+  }
+  .pill.on, .pill.sm.on { background: var(--accent); border-color: var(--accent); color: #0b0d10; }
+  .body3 { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: start; }
+  .side { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+
+  .dpad { display: grid; grid-template-columns: repeat(3, 22px); grid-template-rows: repeat(3, 22px); gap: 2px; }
+  .dpad span {
+    background: #10151a; border: 1px solid var(--line); border-radius: 5px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px; color: var(--faint); transition: all .1s ease;
+  }
+  .dpad span.on { background: var(--accent); border-color: var(--accent); color: #0b0d10; }
+  .dpad .u { grid-area: 1 / 2; } .dpad .l { grid-area: 2 / 1; }
+  .dpad .c { grid-area: 2 / 2; border-style: dashed; }
+  .dpad .r { grid-area: 2 / 3; } .dpad .d { grid-area: 3 / 2; }
+
+  .stick {
+    position: relative; width: 62px; height: 62px; border-radius: 50%;
+    background: #10151a; border: 1px solid var(--line);
+  }
+  .stick::after {
+    content: ""; position: absolute; inset: 46%; border-radius: 50%; background: var(--line);
+  }
+  .nub {
+    position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
+    margin: -11px 0 0 -11px; border-radius: 50%;
+    background: var(--muted); transition: transform .05s linear;
+  }
+  .stick.on .nub { background: var(--accent); }
+
+  .center { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 4px; }
+  .sys { display: flex; gap: 6px; align-items: center; }
+  .pill.sm { padding: 1px 7px; font-size: 9px; }
+  .mark { font-size: 10px; color: var(--faint); letter-spacing: .08em; }
+  .trigs { display: flex; gap: 8px; }
+  .bar { width: 8px; height: 46px; background: #10151a; border: 1px solid var(--line); border-radius: 4px; display: flex; align-items: flex-end; overflow: hidden; }
+  .bar i { display: block; width: 100%; height: 0%; background: var(--accent); transition: height .06s linear; }
+
+  .abxy { display: grid; grid-template-columns: repeat(3, 22px); grid-template-rows: repeat(3, 22px); }
+  .ab {
+    width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px; font-weight: 700; color: var(--faint);
+    background: #10151a; border: 1px solid var(--line); transition: all .1s ease;
+  }
+  .ab.y { grid-area: 1 / 2; } .ab.x { grid-area: 2 / 1; }
+  .ab.b { grid-area: 2 / 3; } .ab.a { grid-area: 3 / 2; }
+  .ab.a.on { background: #22c55e; border-color: #22c55e; color: #06120a; }
+  .ab.b.on { background: #ef4444; border-color: #ef4444; color: #1a0505; }
+  .ab.x.on { background: #3b82f6; border-color: #3b82f6; color: #04101f; }
+  .ab.y.on { background: #eab308; border-color: #eab308; color: #171003; }
+
+  /* ---------- events ---------- */
+  .log { margin-top: 20px; }
+  .log ol { list-style: none; margin: 0; padding: 8px 16px 14px; }
+  .log li {
+    display: flex; gap: 10px; padding: 5px 0; font-size: 12.5px; color: var(--muted);
+    border-bottom: 1px dashed #1b222a;
+  }
+  .log li:last-child { border-bottom: 0; }
+  .log time { font-family: ui-monospace, Menlo, monospace; color: var(--faint); font-size: 11.5px; }
+  .log .empty { color: var(--faint); }
+
+  footer { margin-top: 26px; color: var(--faint); font-size: 11.5px; text-align: center; }
+
+  @media (max-width: 980px) {
+    .cols { grid-template-columns: 1fr; }
+    .pair { max-width: 420px; }
+  }
+  @media (max-width: 620px) {
+    .grid { grid-template-columns: 1fr; }
+    .wrap { padding: 14px 12px 32px; }
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
 </style>
 </head>
 <body>
-<h1>───୨ৎ──── GamepadBridge ───୨ৎ────</h1>
-<div class="gw">
-  <div class="g2" id="gpGrid"></div>
-  <div id="qrOver">
-    <button id="qrTog">✕</button>
-    <img src="{qr_data_uri}" alt="QR">
-     <div class="l" id="ql">{qr_text}</div>
-    <div class="sg" style="margin-top:4px"><div><div class="sl">Lat</div><div class="sv" id="lat">--</div></div><div><div class="sl">Act</div><div class="sv" id="ac">0/4</div></div></div>
-  </div>
-</div>
-<button id="qrBtn">📱 QR</button>
-<script>
-const gpGrid=document.getElementById('gpGrid');
-for(let i=0;i<4;i++){
-  const c=document.createElement('div');c.className='gc';c.id='gc'+i;
-  c.innerHTML='<div class="nc" id="nc'+i+'">not connected</div><div class="gp" id="gp'+i+'" style="display:none">'
-    +'<div class="gp-h">GP'+(i+1)+'</div>'
-    +'<div class="gp-row" style="justify-content:space-around">'
-      +'<div class="gp-mb"><div id="lb'+i+'">LB</div></div>'
-      +'<div class="gp-mb"><div id="rb'+i+'">RB</div></div>'
-    +'</div>'
-    +'<div class="gp-row" style="justify-content:space-around">'
-      +'<div class="gp-mb"><div id="lt'+i+'">LT</div></div>'
-      +'<div class="gp-mb"><div id="rt'+i+'">RT</div></div>'
-    +'</div>'
-    +'<div class="gp-row" style="justify-content:space-around;align-items:center;margin-top:4px">'
-      +'<div class="gp-c">'
-        +'<div class="gp-st"><canvas id="lc'+i+'" width="120" height="120"></canvas></div>'
-        +'<div class="gp-dp"><div data-d="up" id="dup'+i+'">↑</div><div data-d="left" id="dl'+i+'">←</div><div data-d="neutral" id="dn'+i+'">·</div><div data-d="right" id="dr'+i+'">→</div><div data-d="down" id="dd'+i+'">↓</div></div>'
-      +'</div>'
-      +'<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;flex:1">'
-        +'<div style="display:flex;gap:72px">'
-          +'<div id="sel'+i+'" class="gp-cbtn">SELECT</div>'
-          +'<div id="sta'+i+'" class="gp-cbtn">START</div>'
-        +'</div>'
-        +'<div id="hm'+i+'" class="gp-cbtn" style="margin-top:12px">HOME</div>'
-      +'</div>'
-      +'<div class="gp-c">'
-        +'<div class="gp-st"><canvas id="rc'+i+'" width="120" height="120"></canvas></div>'
-        +'<div class="gp-ab"><div id="y'+i+'" class="y">Y</div><div id="x'+i+'" class="x">X</div><div id="b'+i+'" class="b">B</div><div id="a'+i+'" class="a">A</div></div>'
-      +'</div>'
-    +'</div>'
-  +'</div>';
-  gpGrid.appendChild(c);
-  ['l','r'].forEach(sd=>{const cx=document.getElementById(sd+'c'+i).getContext('2d');cx.fillStyle='#3d2028';cx.fillRect(0,0,120,120)});
-}
-function ds(cx,x,y,m,a,p){
-  const ox=60,oy=60,r=48;
-  cx.clearRect(0,0,120,120);
-  cx.beginPath();cx.arc(ox,oy,r,0,Math.PI*2);cx.fillStyle=p?'#ff85b444':'#3d2028';cx.fill();cx.strokeStyle=p?'#ff85b4':'#5a3842';cx.lineWidth=p?3:2;cx.stroke();
-  cx.beginPath();cx.moveTo(ox-28,oy);cx.lineTo(ox+28,oy);cx.moveTo(ox,oy-28);cx.lineTo(ox,oy+28);cx.strokeStyle='#5a3842';cx.lineWidth=1.5;cx.stroke();
-  if(m>0.01){const rad=a*Math.PI/180,dx=Math.cos(rad)*m*r,dy=-Math.sin(rad)*m*r;
-    cx.beginPath();cx.arc(ox+dx,oy+dy,7,0,Math.PI*2);cx.fillStyle='#ff85b4';cx.fill()}
-  cx.beginPath();cx.arc(ox,oy,3,0,Math.PI*2);cx.fillStyle='#e86a98';cx.fill()}
-function ui(d){
-  const g=d.gamepads||[d];
-  for(let i=0;i<4;i++){
-    const s=g[i]||{};
-    const conn=s.connected;
-    document.getElementById('nc'+i).style.display=conn?'none':'block';
-    document.getElementById('gp'+i).style.display=conn?'flex':'none';
-    if(conn){
-      const bt=new Set(s.buttons||[]);
-      const bp=n=>bt.has(n);
-      ['A','B','X','Y'].forEach(n=>document.getElementById(n.toLowerCase()+i).classList.toggle('on',bp(n)));
-      ['LB','RB'].forEach(n=>document.getElementById(n.toLowerCase()+i).classList.toggle('on',bp(n)));
-      document.getElementById('lt'+i).classList.toggle('on',bp('LT')||(s.lt||0)>30);
-      document.getElementById('rt'+i).classList.toggle('on',bp('RT')||(s.rt||0)>30);
-      document.getElementById('sel'+i).classList.toggle('on',bp('SELECT'));
-      document.getElementById('sta'+i).classList.toggle('on',bp('START'));
-      document.getElementById('hm'+i).classList.toggle('on',bp('HOME'));
+<div class="wrap">
 
-      const lcx=document.getElementById('lc'+i).getContext('2d');
-      const rcx=document.getElementById('rc'+i).getContext('2d');
-      ds(lcx,s.lx||0,s.ly||0,s.left_mag||0,s.left_angle||0,bp('L3'));
-      ds(rcx,s.rx||0,s.ry||0,s.right_mag||0,s.right_angle||0,bp('R3'));
-      const dpa=s.dpad||'neutral';
-      const dirs=dpa.split('-');
-      const dmap={up:'dup',down:'dd',left:'dl',right:'dr',neutral:'dn'};
-      Object.keys(dmap).forEach(d=>document.getElementById(dmap[d]+i).classList.toggle('on',dirs.includes(d)));
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="#12161b" stroke="#232b34"/>
+        <path d="M9 12h14a4 4 0 0 1 4 4v2a4 4 0 0 1-4 4h-1.6l-2-3a2 2 0 0 0-3.4 0l-2 3H9a4 4 0 0 1-4-4v-2a4 4 0 0 1 4-4z" fill="#a3e635"/>
+      </svg>
+      GamepadBridge <span class="ver">v1.1</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="pill-status" id="status" role="status" aria-live="polite">
+      <span class="dot"></span><span id="statusText">Listening</span>
+    </div>
+    <div class="addr">
+      <span id="addrText">{qr_text}</span>
+      <button id="copyBtn" type="button" aria-label="Copy server address">Copy</button>
+    </div>
+  </header>
+
+  <div class="cols">
+    <section class="pair">
+      <div class="sec-head"><h2>Connect your phone</h2></div>
+      <img class="qr" src="{qr_data_uri}" alt="QR code with the server address">
+      <p class="pair-addr">{qr_text}</p>
+      <ol class="steps">
+        <li><strong>Same Wi-Fi.</strong> Phone and PC on the same network.</li>
+        <li><strong>Open the app.</strong> GamepadBridge on your phone.</li>
+        <li><strong>Scan or type.</strong> Point the camera at the code, or enter the address manually.</li>
+      </ol>
+    </section>
+
+    <section>
+      <div class="sec-head">
+        <h2>Players</h2>
+        <span class="hint" id="count">0 of 4 connected</span>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+  </div>
+
+  <section class="log">
+    <div class="sec-head"><h2>Events</h2><span class="hint">last 8</span></div>
+    <ol id="events"><li class="empty">Nothing yet.</li></ol>
+  </section>
+
+  <footer>Runs on your machine. No data leaves your network.</footer>
+</div>
+
+<script>
+"use strict";
+
+const POLL_MS = 100;
+const OFFLINE_POLL_MS = 800;
+
+const $ = (id) => document.getElementById(id);
+const grid = $("grid");
+const cards = [];
+
+const NAMES = ["P1", "P2", "P3", "P4"];
+const BUTTONS = ["A", "B", "X", "Y", "LB", "RB", "SELECT", "START"];
+
+function buildCard(i) {
+  const card = document.createElement("article");
+  card.className = "card empty";
+  card.dataset.slot = String(i);
+  card.innerHTML = `
+    <div class="topline">
+      <span class="badge">${NAMES[i]}</span>
+      <span class="dev" data-dev>—</span>
+      <span class="rumble-tag">RUMBLE</span>
+      <span class="hz" data-hz>0 Hz</span>
+    </div>
+    <p class="waiting">Waiting for a phone to connect</p>
+    <div class="pad">
+      <div class="shoulders">
+        <span class="pill" data-b="LB">LB</span>
+        <span class="pill" data-b="RB">RB</span>
+      </div>
+      <div class="body3">
+        <div class="side">
+          <div class="dpad">
+            <span class="u" data-d="up">▲</span><span class="l" data-d="left">◀</span>
+            <span class="c"></span>
+            <span class="r" data-d="right">▶</span><span class="d" data-d="down">▼</span>
+          </div>
+          <div class="stick" data-stick="l"><span class="nub"></span></div>
+        </div>
+        <div class="center">
+          <div class="sys">
+            <span class="pill sm" data-b="SELECT">SEL</span>
+            <span class="mark">${NAMES[i]}</span>
+            <span class="pill sm" data-b="START">STA</span>
+          </div>
+          <div class="trigs">
+            <div class="bar" title="Left trigger"><i data-bar="lt"></i></div>
+            <div class="bar" title="Right trigger"><i data-bar="rt"></i></div>
+          </div>
+        </div>
+        <div class="side">
+          <div class="abxy">
+            <span class="ab y" data-b="Y">Y</span><span class="ab x" data-b="X">X</span>
+            <span class="ab b" data-b="B">B</span><span class="ab a" data-b="A">A</span>
+          </div>
+          <div class="stick" data-stick="r"><span class="nub"></span></div>
+        </div>
+      </div>
+    </div>`;
+  grid.appendChild(card);
+
+  const refs = {
+    card,
+    dev: card.querySelector("[data-dev]"),
+    hz: card.querySelector("[data-hz]"),
+    buttons: {},
+    dpad: {},
+    sticks: {
+      l: card.querySelector('[data-stick="l"]'),
+      r: card.querySelector('[data-stick="r"]'),
+    },
+    bars: {
+      lt: card.querySelector('[data-bar="lt"]'),
+      rt: card.querySelector('[data-bar="rt"]'),
+    },
+  };
+  card.querySelectorAll("[data-b]").forEach((el) => { refs.buttons[el.dataset.b] = el; });
+  card.querySelectorAll("[data-d]").forEach((el) => { refs.dpad[el.dataset.d] = el; });
+  cards.push(refs);
+}
+
+for (let i = 0; i < 4; i++) buildCard(i);
+
+function applyStick(el, x, y) {
+  const vx = Math.max(-1, Math.min(1, x / 32767));
+  const vy = Math.max(-1, Math.min(1, y / 32767));
+  const mag = Math.min(1, Math.hypot(vx, vy));
+  const angle = Math.atan2(vy, vx);
+  const r = 19 * mag; // 62px circle, 22px nub
+  el.classList.toggle("on", mag > 0.25);
+  el.querySelector(".nub").style.transform =
+    `translate(${Math.cos(angle) * r}px, ${Math.sin(angle) * r}px)`;
+}
+
+function render(gps) {
+  let connectedCount = 0;
+  for (let i = 0; i < 4; i++) {
+    const s = gps[i] || {};
+    const refs = cards[i];
+    const live = !!s.connected;
+    if (live) connectedCount++;
+
+    refs.card.classList.toggle("live", live);
+    refs.card.classList.toggle("empty", !live);
+    refs.card.classList.toggle("rumble", !!s.rumble);
+    refs.hz.textContent = live ? `${s.rate || 0} Hz` : "0 Hz";
+    if (s.device && refs.dev.textContent !== s.device) refs.dev.textContent = s.device;
+
+    if (!live) {
+      // reset inputs so a reconnecting player starts clean
+      for (const name of BUTTONS) refs.buttons[name]?.classList.remove("on");
+      Object.values(refs.dpad).forEach((el) => el.classList.remove("on"));
+      refs.bars.lt.style.height = "0%";
+      refs.bars.rt.style.height = "0%";
+      applyStick(refs.sticks.l, 0, 0);
+      applyStick(refs.sticks.r, 0, 0);
+      continue;
+    }
+
+    const pressed = new Set(s.buttons || []);
+    for (const name of BUTTONS) refs.buttons[name]?.classList.toggle("on", pressed.has(name));
+    const dirs = String(s.dpad || "neutral").split("-");
+    for (const dir of ["up", "down", "left", "right"]) {
+      refs.dpad[dir]?.classList.toggle("on", dirs.includes(dir));
+    }
+    refs.bars.lt.style.height = `${Math.round((s.lt || 0) / 255 * 100)}%`;
+    refs.bars.rt.style.height = `${Math.round((s.rt || 0) / 255 * 100)}%`;
+    applyStick(refs.sticks.l, s.lx || 0, s.ly || 0);
+    applyStick(refs.sticks.r, s.rx || 0, s.ry || 0);
+  }
+  $("count").textContent = `${connectedCount} of 4 connected`;
+  logTransitions(gps);
+}
+
+/* ---------- event log ---------- */
+const logState = { connected: [false, false, false, false], online: null };
+
+function addEvent(text) {
+  const list = $("events");
+  const empty = list.querySelector(".empty");
+  if (empty) empty.remove();
+  const li = document.createElement("li");
+  const time = document.createElement("time");
+  time.textContent = new Date().toLocaleTimeString([], { hour12: false });
+  const span = document.createElement("span");
+  span.textContent = text;
+  li.append(time, span);
+  list.prepend(li);
+  while (list.children.length > 8) list.lastChild.remove();
+}
+
+function logTransitions(gps) {
+  for (let i = 0; i < 4; i++) {
+    const live = !!(gps[i] && gps[i].connected);
+    if (live !== logState.connected[i]) {
+      addEvent(`${NAMES[i]} ${live ? "connected" : "disconnected"}`);
+      logState.connected[i] = live;
     }
   }
-  document.getElementById('ac').textContent=g.filter(x=>x.connected).length+'/4'}
-function poll(){
-  var x=new XMLHttpRequest();
-  x.open('GET','/api/state',true);
-  x.onload=function(){try{ui(JSON.parse(x.responseText))}catch(_){}}
-  x.send();
 }
-setInterval(poll,50);
-const qo=document.getElementById('qrOver'),qb=document.getElementById('qrBtn'),qt=document.getElementById('qrTog');
-qt.onclick=function(){qo.style.display='none';qb.style.display='block'};
-qb.onclick=function(){qo.style.display='block';qb.style.display='none'};
+
+function setOnline(online) {
+  $("status").classList.toggle("bad", !online);
+  $("statusText").textContent = online ? "Listening" : "Server unreachable";
+  if (logState.online !== null && logState.online !== online) {
+    addEvent(online ? "Dashboard reconnected" : "Dashboard lost the server");
+  }
+  logState.online = online;
+}
+
+/* ---------- polling ---------- */
+async function tick() {
+  let ok = false;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1500);
+    const res = await fetch("/api/state", { signal: ctrl.signal, cache: "no-store" });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error(String(res.status));
+    const data = await res.json();
+    render(data.gamepads || []);
+    ok = true;
+  } catch (_) {
+    /* keep the last frame; the status pill explains the outage */
+  }
+  setOnline(ok);
+  setTimeout(tick, ok ? POLL_MS : OFFLINE_POLL_MS);
+}
+
+/* ---------- copy address ---------- */
+$("copyBtn").addEventListener("click", async () => {
+  const text = $("addrText").textContent.trim();
+  const done = (label) => {
+    const btn = $("copyBtn");
+    btn.textContent = label;
+    setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+  };
+  try {
+    await navigator.clipboard.writeText(text);
+    done("Copied");
+  } catch (_) {
+    // http:// pages are not a secure context; fall back to execCommand
+    const input = document.createElement("input");
+    input.value = text;
+    document.body.appendChild(input);
+    input.select();
+    try { document.execCommand("copy"); done("Copied"); }
+    catch (_) { done("Select it"); }
+    input.remove();
+  }
+});
+
+tick();
 </script>
 </body>
 </html>

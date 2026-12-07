@@ -204,6 +204,7 @@ class GamepadState:
         self.rt = 0
         self.gamepad_id = 0
         self.last_seen = 0.0
+        self._report_times = []   # recent report timestamps, for the rate in the dashboard
 
     def apply_android_report(self, data: bytes):
         if len(data) < 16:
@@ -217,6 +218,14 @@ class GamepadState:
         self.lt = data[14]
         self.rt = data[15]
         self.last_seen = time.time()
+        now = self.last_seen
+        self._report_times.append(now)
+        while self._report_times and now - self._report_times[0] > 1.0:
+            self._report_times.pop(0)
+
+    def rate(self) -> int:
+        """Reports received in the last second."""
+        return len(self._report_times)
 
     def as_dict(self):
         pressed = [k for k, v in BIT_MAP.items() if self.buttons & v]
@@ -238,6 +247,7 @@ class GamepadState:
             'buttons': pressed,
             'gamepad_id': self.gamepad_id,
             'connected': connected,
+            'rate': self.rate(),
         }
 
     def _dpad_str(self):
@@ -449,6 +459,7 @@ class GamepadBridgeServer:
         self._tcp_slots: dict[str, int] = {}  # addr -> server slot
         self._tcp_lock = threading.Lock()
         self._slot_writers: dict[int, tuple[asyncio.StreamWriter, asyncio.AbstractEventLoop]] = {}
+        self._rumble_until = [0.0] * self.MAX_GAMEPADS
 
     def _claim_slot(self, ip: str, addr_key: str):
         """Allocate a slot, reclaiming stale sessions from the same phone.
@@ -491,6 +502,9 @@ class GamepadBridgeServer:
         """Called from the FF monitor thread — forward vibration to Android."""
         if gamepad_id >= self.MAX_GAMEPADS:
             return
+        self._rumble_until[gamepad_id] = (
+            time.monotonic() + duration_ms / 1000.0 if duration_ms > 0 else 0.0
+        )
         writer_info = self._slot_writers.get(gamepad_id)
         if writer_info is None:
             return
@@ -631,7 +645,14 @@ class GamepadBridgeServer:
         await writer.drain()
 
     async def _serve_api_state(self, writer):
-        states_list = [s.as_dict() for s in self.states]
+        now = time.monotonic()
+        states_list = []
+        for i, state in enumerate(self.states):
+            entry = state.as_dict()
+            entry['rumble'] = self._rumble_until[i] > now
+            device = getattr(self.virtual[i].device, 'device', None)  # evdev InputDevice node
+            entry['device'] = getattr(device, 'path', None)
+            states_list.append(entry)
         data = json.dumps({'gamepads': states_list}).encode('utf-8')
         resp = (
             'HTTP/1.1 200 OK\r\n'
