@@ -13,12 +13,11 @@ import sys
 import platform
 import subprocess
 import signal
+import importlib
+import ctypes
+import errno
 
 SYSTEM = platform.system()
-
-# Force evdev imports (evdev is only available on Linux)
-if SYSTEM == "Linux":
-    from evdev import UInput, ecodes as e, AbsInfo, InputDevice, list_devices as evdev_list_devices
 
 def check_vigembus_installed() -> bool:
     if SYSTEM != "Windows":
@@ -60,42 +59,93 @@ def install_vigembus_driver():
         print(f"[!] Error downloading or installing ViGEmBus: {e}")
         sys.exit(1)
 
-def auto_install_dependencies():
-    required = ["qrcode"]
-    if SYSTEM == "Linux":
-        required.append("evdev")
-        required.append("python-uinput")
-    elif SYSTEM == "Windows":
-        required.append("vgamepad")
-    
+def _missing_deps():
+    """Return the pip specs for dependencies that are not importable yet."""
     missing = []
-    for pkg in required:
-        import_name = pkg
-        if pkg == "python-uinput":
-            import_name = "uinput"
-        elif pkg == "vgamepad":
-            import_name = "vgamepad"
-        
+    try:
+        globals()["qrcode"] = __import__("qrcode")
+        __import__("PIL")  # qrcode's PNG output needs Pillow
+    except ImportError:
+        missing.append("qrcode[pil]")
+    if SYSTEM == "Linux":
         try:
-            globals()[import_name] = __import__(import_name)
+            globals()["evdev"] = __import__("evdev")
         except ImportError:
-            missing.append(pkg)
-            
-    if missing:
-        print(f"[*] Missing dependencies for {SYSTEM}: {missing}. Installing...")
+            missing.append("evdev")
+    elif SYSTEM == "Windows":
         try:
-            subprocess.check_call([sys.executable, "-m", "pip", "install"] + missing)
-            print("[*] Successfully installed dependencies.")
-        except Exception as e:
-            print(f"[!] Error installing dependencies: {e}. Trying with --user...")
-            try:
-                subprocess.check_call([sys.executable, "-m", "pip", "install", "--user"] + missing)
-                print("[*] Successfully installed dependencies with --user.")
-            except Exception as e2:
-                print(f"[!] Error installing dependencies with --user: {e2}")
-                sys.exit(1)
+            globals()["vgamepad"] = __import__("vgamepad")
+        except ImportError:
+            missing.append("vgamepad")
+    return missing
+
+
+def auto_install_dependencies():
+    missing = _missing_deps()
+    if not missing:
+        return
+    print(f"[*] Missing dependencies for {SYSTEM}: {missing}. Installing...")
+    try:
+        subprocess.check_call([sys.executable, "-m", "pip", "install"] + missing)
+        print("[*] Successfully installed dependencies.")
+    except Exception as e:
+        print(f"[!] Error installing dependencies: {e}. Trying with --user...")
+        try:
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "--user"] + missing)
+            print("[*] Successfully installed dependencies with --user.")
+        except Exception as e2:
+            print(f"[!] Error installing dependencies with --user: {e2}")
+            if SYSTEM == "Linux" and "evdev" in missing:
+                print("[!] evdev needs a C compiler and Python headers to build:")
+                print("    Debian/Ubuntu: sudo apt install build-essential python3-dev")
+                print("    Fedora:        sudo dnf install gcc python3-devel")
+            sys.exit(1)
+    importlib.invalidate_caches()
+    still_missing = _missing_deps()
+    if still_missing:
+        print(f"[!] Dependencies still missing after install: {still_missing}")
+        sys.exit(1)
+
 
 auto_install_dependencies()
+
+# evdev is imported only after dependency installation, so a fresh machine
+# can bootstrap it instead of crashing at import time.
+if SYSTEM == "Linux":
+    import fcntl
+    from evdev import UInput, ecodes as e, AbsInfo, InputDevice, ff  # noqa: E402
+
+# -------------------------------------------------------------------
+# Force feedback ioctls
+# -------------------------------------------------------------------
+# For uinput devices the kernel forwards force feedback to the userspace
+# driver through the uinput fd:
+#   * effect uploads arrive as EV_UINPUT / UI_FF_UPLOAD events and must be
+#     answered with UI_BEGIN_FF_UPLOAD + UI_END_FF_UPLOAD, otherwise the
+#     kernel blocks the caller for 30s and fails with -ETIMEDOUT.
+#   * playback arrives as EV_FF events (code = effect id, value = repeat
+#     count, 0 = stop).
+# evdev 2.0.0's UInput.begin_upload/end_upload are unusable (they assign a
+# non-existent ``effect_id`` attribute and call a missing ``.dll``), so the
+# ioctl numbers are built here. Values mirror include/uapi/linux/uinput.h.
+
+def _ioc(direction: int, nr: int, size: int) -> int:
+    # Linux asm-generic _IOC(): dir << 30 | size << 16 | type << 8 | nr
+    return (direction << 30) | (size << 16) | (ord('U') << 8) | nr
+
+
+if SYSTEM == "Linux":
+    _IOC_WRITE = 1
+    _IOC_READ = 2
+    UI_BEGIN_FF_UPLOAD = _ioc(_IOC_READ | _IOC_WRITE, 200, ctypes.sizeof(ff.UInputUpload))
+    UI_END_FF_UPLOAD = _ioc(_IOC_WRITE, 201, ctypes.sizeof(ff.UInputUpload))
+    UI_BEGIN_FF_ERASE = _ioc(_IOC_READ | _IOC_WRITE, 202, ctypes.sizeof(ff.UInputErase))
+    UI_END_FF_ERASE = _ioc(_IOC_WRITE, 203, ctypes.sizeof(ff.UInputErase))
+
+
+def _ff_amplitude(magnitude: int) -> int:
+    """Map a 16-bit FF magnitude to the 0..255 amplitude phones accept."""
+    return min(255, round(magnitude * 255 / 65535))
 
 # -------------------------------------------------------------------
 # Button bit definitions
@@ -121,20 +171,6 @@ BIT_MAP = {
 }
 
 if SYSTEM == "Linux":
-    XBOX_EVENTS = [
-        uinput.BTN_A, uinput.BTN_B, uinput.BTN_X, uinput.BTN_Y,
-        uinput.BTN_TL, uinput.BTN_TR,
-        uinput.BTN_SELECT, uinput.BTN_START, uinput.BTN_MODE,
-        uinput.BTN_THUMBL, uinput.BTN_THUMBR,
-        uinput.ABS_X + (-32768, 32767, 0, 0),
-        uinput.ABS_Y + (-32768, 32767, 0, 0),
-        uinput.ABS_RX + (-32768, 32767, 0, 0),
-        uinput.ABS_RY + (-32768, 32767, 0, 0),
-        uinput.ABS_Z + (0, 255, 0, 0),
-        uinput.ABS_RZ + (0, 255, 0, 0),
-        uinput.ABS_HAT0X + (-1, 1, 0, 0),
-        uinput.ABS_HAT0Y + (-1, 1, 0, 0),
-    ]
     # evdev capabilities including FF_RUMBLE for force feedback
     XBOX_CAPS = {
         e.EV_KEY: [
@@ -155,7 +191,6 @@ if SYSTEM == "Linux":
         e.EV_FF: [e.FF_RUMBLE],
     }
 else:
-    XBOX_EVENTS = []
     XBOX_CAPS = {}
 
 
@@ -229,24 +264,21 @@ class VirtualGamepad:
         self.gamepad_id = gamepad_id
         self.device = None
         self._lock = threading.Lock()
-        self._ff_dev = None        # evdev InputDevice for EV_FF_STATUS
-        self._ff_thread = None     # FF monitor thread
-        self._on_rumble = on_rumble  # callback: (gamepad_id, playing: bool)
+        self._effects = {}           # effect id -> (strong, weak, length_ms)
+        self._on_rumble = on_rumble  # callback: (gamepad_id, strong, weak, duration_ms)
         self._create()
-        if SYSTEM == "Linux" and self._ff_dev:
+        if SYSTEM == "Linux" and self.device is not None:
             self._start_ff_monitor()
 
     def _create(self):
         try:
             if SYSTEM == "Linux":
-                # Use evdev.UInput for FF_RUMBLE support
+                # evdev.UInput is used for FF_RUMBLE support
                 self.device = UInput(
                     XBOX_CAPS,
                     name=f'GamepadBridge Gamepad {self.gamepad_id}',
                     vendor=0x045e, product=0x028e, version=0x110,
                 )
-                # The InputDevice for the event node — used for EV_FF_STATUS reads
-                self._ff_dev = self.device.device
                 print(f'[uinput] Created virtual gamepad #{self.gamepad_id} with FF_RUMBLE')
             elif SYSTEM == "Windows":
                 self.device = vgamepad.VX360Gamepad()
@@ -255,26 +287,77 @@ class VirtualGamepad:
             tag = "uinput" if SYSTEM == "Linux" else "vgamepad"
             print(f'[{tag}] Failed to create gamepad #{self.gamepad_id}: {e}')
             self.device = None
-            self._ff_dev = None
 
     def _start_ff_monitor(self):
-        """Background thread: listen for EV_FF_STATUS on the event node."""
+        """Background thread: answer FF requests and forward playback."""
         def _monitor():
             try:
-                dev = self._ff_dev
-                if dev is None:
-                    return
-                for event in dev.read_loop():
-                    if event.type == e.EV_FF_STATUS:
-                        # code 0 = FF_STATUS_STOPPED, 1 = FF_STATUS_PLAYING
-                        playing = (event.code == 1)
-                        if self._on_rumble:
-                            self._on_rumble(self.gamepad_id, playing)
-            except Exception as ex:
+                for event in self.device.read_loop():
+                    if event.type == e.EV_UINPUT:
+                        if event.code == e.UI_FF_UPLOAD:
+                            self._handle_ff_upload(event.value)
+                        elif event.code == e.UI_FF_ERASE:
+                            self._handle_ff_erase(event.value)
+                    elif event.type == e.EV_FF:
+                        self._handle_ff_playback(event.code, event.value)
+            except Exception:
                 # device closed or removed — expected on shutdown
                 pass
-        self._ff_thread = threading.Thread(target=_monitor, daemon=True, name=f'ff-{self.gamepad_id}')
-        self._ff_thread.start()
+        threading.Thread(target=_monitor, daemon=True, name=f'ff-{self.gamepad_id}').start()
+
+    def _handle_ff_upload(self, request_id: int):
+        upload = ff.UInputUpload()
+        upload.request_id = request_id
+        try:
+            fcntl.ioctl(self.device.fd, UI_BEGIN_FF_UPLOAD, upload)
+            effect = upload.effect
+            if effect.type == e.FF_RUMBLE:
+                rumble = effect.u.ff_rumble_effect
+                self._effects[effect.id] = (
+                    rumble.strong_magnitude,
+                    rumble.weak_magnitude,
+                    effect.ff_replay.length,
+                )
+                upload.retval = 0
+            else:
+                # Only FF_RUMBLE is advertised, so anything else is a bug.
+                upload.retval = -errno.EINVAL
+        except OSError as ex:
+            print(f'[ff] Upload request {request_id} failed: {ex}')
+        try:
+            fcntl.ioctl(self.device.fd, UI_END_FF_UPLOAD, upload)
+        except OSError:
+            pass
+
+    def _handle_ff_erase(self, request_id: int):
+        erase = ff.UInputErase()
+        erase.request_id = request_id
+        try:
+            fcntl.ioctl(self.device.fd, UI_BEGIN_FF_ERASE, erase)
+            self._effects.pop(erase.effect_id, None)
+            erase.retval = 0
+        except OSError as ex:
+            print(f'[ff] Erase request {request_id} failed: {ex}')
+        try:
+            fcntl.ioctl(self.device.fd, UI_END_FF_ERASE, erase)
+        except OSError:
+            pass
+
+    def _handle_ff_playback(self, effect_id: int, value: int):
+        if value <= 0:
+            self._send_rumble(0, 0, 0)
+            return
+        effect = self._effects.get(effect_id)
+        if effect is None:
+            return
+        strong, weak, length = effect
+        # length 0 means "until stopped"; the phone needs a finite duration.
+        duration = length if length > 0 else 60000
+        self._send_rumble(_ff_amplitude(strong), _ff_amplitude(weak), duration)
+
+    def _send_rumble(self, strong: int, weak: int, duration_ms: int):
+        if self._on_rumble:
+            self._on_rumble(self.gamepad_id, strong, weak, duration_ms)
 
     def update(self, state: GamepadState):
         if self.device is None:
@@ -362,7 +445,6 @@ class GamepadBridgeServer:
         self._tcp_slots: dict[str, int] = {}  # addr -> server slot
         self._tcp_lock = threading.Lock()
         self._slot_writers: dict[int, tuple[asyncio.StreamWriter, asyncio.AbstractEventLoop]] = {}
-        self._rumble_state = [False] * self.MAX_GAMEPADS
 
     def _allocate_tcp_slot(self, addr: str) -> int | None:
         with self._tcp_lock:
@@ -383,26 +465,22 @@ class GamepadBridgeServer:
 
     # -- Force feedback / rumble ------------------------------------
 
-    def _on_rumble(self, gamepad_id: int, playing: bool):
-        """Called from FF monitor thread — forward vibration to Android"""
+    def _on_rumble(self, gamepad_id: int, strong: int, weak: int, duration_ms: int):
+        """Called from the FF monitor thread — forward vibration to Android."""
         if gamepad_id >= self.MAX_GAMEPADS:
             return
-        old = self._rumble_state[gamepad_id]
-        if old == playing:
-            return  # no change
-        self._rumble_state[gamepad_id] = playing
         writer_info = self._slot_writers.get(gamepad_id)
         if writer_info is None:
             return
         writer, loop = writer_info
         asyncio.run_coroutine_threadsafe(
-            self._send_vibrate_cmd(writer, playing), loop
+            self._send_vibrate_cmd(writer, strong, weak, duration_ms), loop
         )
 
-    async def _send_vibrate_cmd(self, writer, playing: bool):
-        """Send V\x01 (start) or V\x00 (stop) to Android client"""
+    async def _send_vibrate_cmd(self, writer, strong: int, weak: int, duration_ms: int):
+        """Send 'V' + strong + weak + duration(LE u16); all zero means stop."""
         try:
-            writer.write(b'V' + (b'\x01' if playing else b'\x00'))
+            writer.write(b'V' + bytes([strong, weak]) + struct.pack('<H', duration_ms))
             await writer.drain()
         except Exception:
             pass
@@ -442,7 +520,11 @@ class GamepadBridgeServer:
         finally:
             print(f'[tcp] Gamepad client disconnected: {addr_key} (slot {slot})')
             self._slot_writers.pop(slot, None)
-            self._rumble_state[slot] = False
+            # Stop any vibration still running on the phone.
+            try:
+                await self._send_vibrate_cmd(writer, 0, 0, 0)
+            except Exception:
+                pass
             self._free_tcp_slot(addr_key)
             try:
                 writer.close()

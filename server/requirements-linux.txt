@@ -1,2 +1,2 @@
-qrcode
-python-uinput
+qrcode[pil]
+evdev

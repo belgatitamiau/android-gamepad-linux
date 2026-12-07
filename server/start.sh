@@ -32,31 +32,21 @@ kill_prev() {
   fi
 }
 
-# Find a Python that can dlopen libudev (needed by uinput)
+# Find a Python >= 3.11 (needed by asyncio.TaskGroup)
 find_python() {
   local candidates=(
-    "/usr/bin/python3.14" "/usr/bin/python3.13" "/usr/bin/python3.12"
-    "/usr/bin/python3.11" "/usr/bin/python3.10" "/usr/bin/python3"
-    "/usr/local/bin/python3.14" "/usr/local/bin/python3.13"
-    "/usr/local/bin/python3.12" "/usr/local/bin/python3.11"
-    "/usr/local/bin/python3.10" "/usr/local/bin/python3"
     "python3.14" "python3.13" "python3.12" "python3.11" "python3.10" "python3"
   )
   for c in "${candidates[@]}"; do
     local path
-    if [[ "$c" == */* ]]; then
-      path="$c"
-      [[ -x "$path" ]] || continue
-    else
-      path=$(command -v "$c" 2>/dev/null || true)
-      [[ -n "$path" ]] || continue
-    fi
-    if "$path" -c "import ctypes; ctypes.CDLL('libudev.so.1', use_errno=True)" 2>/dev/null; then
+    path=$(command -v "$c" 2>/dev/null || true)
+    [[ -n "$path" ]] || continue
+    if "$path" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
       PYTHON="$path"
       return 0
     fi
   done
-  echo "ERROR: Could not find Python with libudev support."
+  echo "ERROR: Python 3.11 or newer is required."
   echo "Install dependencies:"
   echo "  Debian/Ubuntu: sudo apt install python3 python3-pip python3-venv"
   echo "  Fedora:        sudo dnf install python3 python3-pip"
@@ -64,6 +54,11 @@ find_python() {
 }
 
 setup_venv() {
+  # A Python upgrade can leave the venv's interpreter symlink dangling.
+  if [[ -d "$VENV_DIR" ]] && ! "$VENV_DIR/bin/python3" -c 'import sys' 2>/dev/null; then
+    echo "Existing virtual environment is broken (Python changed), recreating..."
+    rm -rf "$VENV_DIR"
+  fi
   if [[ ! -d "$VENV_DIR" ]]; then
     echo "Creating virtual environment..."
     "$PYTHON" -m venv "$VENV_DIR"
@@ -71,13 +66,16 @@ setup_venv() {
   local py="$VENV_DIR/bin/python3"
 
   local missing_pkgs=()
-  if ! "$py" -c "import qrcode" 2>/dev/null; then missing_pkgs+=("qrcode[pil]"); fi
-  if ! "$py" -c "import uinput" 2>/dev/null; then missing_pkgs+=("python-uinput"); fi
+  if ! "$py" -c "import qrcode, PIL" 2>/dev/null; then missing_pkgs+=("qrcode[pil]"); fi
+  if ! "$py" -c "import evdev" 2>/dev/null; then missing_pkgs+=("evdev"); fi
 
   if [[ ${#missing_pkgs[@]} -gt 0 ]]; then
     echo "Installing dependencies: ${missing_pkgs[*]}..."
     "$VENV_DIR/bin/pip" install --quiet "${missing_pkgs[@]}" || {
       echo "ERROR: Failed to install dependencies." >&2
+      echo "evdev builds from source and needs a C compiler and Python headers:" >&2
+      echo "  Debian/Ubuntu: sudo apt install build-essential python3-dev" >&2
+      echo "  Fedora:        sudo dnf install gcc python3-devel" >&2
       echo "Press Enter to exit."; read -r; exit 1
     }
     echo "Dependencies installed."

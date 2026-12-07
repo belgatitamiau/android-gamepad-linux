@@ -85,9 +85,9 @@ class GamepadBridgeService : Service() {
                 onConnectionStateChanged?.invoke()
                 Log.e(TAG, "Network disconnected: $connectionError")
             },
-            onVibrate = { playing ->
+            onVibrate = { strong, weak, duration ->
                 if (vibrationEnabled) {
-                    doVibrate(playing)
+                    doVibrate(strong, weak, duration)
                 }
             }
         )
@@ -164,8 +164,7 @@ class GamepadBridgeService : Service() {
             .build()
     }
 
-    private fun doVibrate(playing: Boolean) {
-        if (!playing) return  // only handle start (stop is implicit — effect length)
+    private fun doVibrate(strong: Int, weak: Int, durationMs: Int) {
         val vibrator = if (Build.VERSION.SDK_INT >= 31) {
             val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
             vm?.defaultVibrator
@@ -174,15 +173,28 @@ class GamepadBridgeService : Service() {
             getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         } ?: return
         try {
+            // All-zero payload (or zero duration) means "stop".
+            if (durationMs <= 0 || (strong == 0 && weak == 0)) {
+                vibrator.cancel()
+                return
+            }
             if (Build.VERSION.SDK_INT >= 26) {
-                val effect = VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE)
+                val amplitude = maxOf(strong, weak).coerceIn(1, 255)
+                val effect = if (vibrator.hasAmplitudeControl()) {
+                    VibrationEffect.createOneShot(durationMs.toLong(), amplitude)
+                } else {
+                    VibrationEffect.createOneShot(
+                        durationMs.toLong(),
+                        VibrationEffect.DEFAULT_AMPLITUDE
+                    )
+                }
                 vibrator.vibrate(effect)
             } else {
                 @Suppress("DEPRECATION")
-                vibrator.vibrate(200)
+                vibrator.vibrate(durationMs.toLong())
             }
         } catch (_: Exception) {
-            // vibrator not available or permission denied
+            // vibrator not available or permission missing
         }
     }
 

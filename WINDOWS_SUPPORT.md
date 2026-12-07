@@ -2,6 +2,12 @@
 
 > Instrucciones para que otra ia entienda el proyecto e implemente
 > soporte nativo para Windows usando vgamepad (ViGEmBus).
+>
+> **Estado (2026):** este documento describe el diseño original y tiene
+> fragmentos desactualizados. El código actual usa `evdev` (no `python-uinput`)
+> en Linux, el dashboard hace polling de `/api/state` (no SSE) y el rumble se
+> reenvía al teléfono con el mensaje `V` + strong + weak + duración.
+> Tomá `server/server.py` como la fuente de verdad.
 
 ## Visión general del proyecto
 
@@ -97,7 +103,7 @@ GamepadState = namedtuple('GamepadState', [
 
 ### 1. Dependencias
 
-- `requirements-linux.txt`: `qrcode[pil]`, `python-uinput`
+- `requirements-linux.txt`: `qrcode[pil]`, `evdev`
 - `requirements-windows.txt`: `qrcode[pil]`, `vgamepad`
 
 ### 2. Detección automática de SO

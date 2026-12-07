@@ -1,6 +1,7 @@
 package com.gamepadbridge
 
 import android.util.Log
+import java.io.DataInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
@@ -13,7 +14,7 @@ class NetworkClient(
     private val port: Int,
     private val onConnected: (Int) -> Unit,
     private val onDisconnected: (Exception?) -> Unit,
-    private val onVibrate: ((Boolean) -> Unit)? = null
+    private val onVibrate: ((Int, Int, Int) -> Unit)? = null
 ) {
     private var socket: Socket? = null
     private var outputStream: OutputStream? = null
@@ -59,6 +60,7 @@ class NetworkClient(
 
     private fun receiveLoop() {
         val stream = inputStream ?: return
+        val dataInput = DataInputStream(stream)
         receiveThread = Thread({
             try {
                 while (running) {
@@ -66,11 +68,15 @@ class NetworkClient(
                     if (cmd == -1) break
                     when (cmd.toChar()) {
                         'V' -> {
-                            val value = stream.read()
-                            if (value != -1) {
-                                Log.d(TAG, "Vibration command: ${if (value != 0) "ON" else "OFF"}")
-                                onVibrate?.invoke(value != 0)
-                            }
+                            // 'V' + strong + weak + duration (u16 little-endian)
+                            val payload = ByteArray(4)
+                            dataInput.readFully(payload)
+                            val strong = payload[0].toInt() and 0xFF
+                            val weak = payload[1].toInt() and 0xFF
+                            val duration = (payload[2].toInt() and 0xFF) or
+                                ((payload[3].toInt() and 0xFF) shl 8)
+                            Log.d(TAG, "Vibration: strong=$strong weak=$weak duration=${duration}ms")
+                            onVibrate?.invoke(strong, weak, duration)
                         }
                         else -> {
                             Log.d(TAG, "Unknown command from server: ${cmd.toChar()} (0x%02x)".format(cmd))
