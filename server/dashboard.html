@@ -170,6 +170,9 @@
     background: var(--muted); transition: transform .05s linear;
   }
   .stick.on .nub { background: var(--accent); }
+  .stick.press { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(163, 230, 53, .35); }
+  .stick-label { font-size: 9px; letter-spacing: .06em; color: var(--faint); }
+  .stick-label.on { color: var(--accent); }
 
   .center { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 4px; }
   .sys { display: flex; gap: 6px; align-items: center; }
@@ -308,6 +311,7 @@ function buildCard(i) {
             <span class="r" data-d="right">▶</span><span class="d" data-d="down">▼</span>
           </div>
           <div class="stick" data-stick="l"><span class="nub"></span></div>
+          <span class="stick-label" data-l3>L3</span>
         </div>
         <div class="center">
           <div class="sys">
@@ -326,6 +330,7 @@ function buildCard(i) {
             <span class="ab b" data-b="B">B</span><span class="ab a" data-b="A">A</span>
           </div>
           <div class="stick" data-stick="r"><span class="nub"></span></div>
+          <span class="stick-label" data-r3>R3</span>
         </div>
       </div>
     </div>`;
@@ -341,6 +346,8 @@ function buildCard(i) {
       l: card.querySelector('[data-stick="l"]'),
       r: card.querySelector('[data-stick="r"]'),
     },
+    l3: card.querySelector("[data-l3]"),
+    r3: card.querySelector("[data-r3]"),
     bars: {
       lt: card.querySelector('[data-bar="lt"]'),
       rt: card.querySelector('[data-bar="rt"]'),
@@ -386,6 +393,10 @@ function render(gps) {
       refs.bars.rt.style.height = "0%";
       applyStick(refs.sticks.l, 0, 0);
       applyStick(refs.sticks.r, 0, 0);
+      refs.sticks.l.classList.remove("press");
+      refs.sticks.r.classList.remove("press");
+      refs.l3.classList.remove("on");
+      refs.r3.classList.remove("on");
       continue;
     }
 
@@ -399,6 +410,12 @@ function render(gps) {
     refs.bars.rt.style.height = `${Math.round((s.rt || 0) / 255 * 100)}%`;
     applyStick(refs.sticks.l, s.lx || 0, s.ly || 0);
     applyStick(refs.sticks.r, s.rx || 0, s.ry || 0);
+    const l3 = pressed.has("L3");
+    const r3 = pressed.has("R3");
+    refs.sticks.l.classList.toggle("press", l3);
+    refs.sticks.r.classList.toggle("press", r3);
+    refs.l3.classList.toggle("on", l3);
+    refs.r3.classList.toggle("on", r3);
   }
   $("count").textContent = `${connectedCount} of 4 connected`;
   logTransitions(gps);
