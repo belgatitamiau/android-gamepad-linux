@@ -19,3 +19,7 @@ Thumbs.db
 
 ## Server
 server/.venv/
+
+## Local notes / agent tooling
+sesion-gamepad.txt
+.agents/
