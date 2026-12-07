@@ -15,9 +15,24 @@ android {
         versionName = "1.2"
     }
 
+    signingConfigs {
+        // Release signing is provided through the environment so the key never
+        // lives in the repository (see README "Development").
+        val keystorePath = System.getenv("GB_KEYSTORE")
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("GB_STORE_PASSWORD")
+                keyAlias = System.getenv("GB_KEY_ALIAS")
+                keyPassword = System.getenv("GB_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
