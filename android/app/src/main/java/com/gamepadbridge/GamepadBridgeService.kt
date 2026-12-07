@@ -8,7 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Binder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -21,6 +23,11 @@ class GamepadBridgeService : Service() {
     val gamepadManager = GamepadManager()
     private var networkClient: NetworkClient? = null
     private var senderThread: Thread? = null
+    private val reconnectHandler = Handler(Looper.getMainLooper())
+    private var lastHost: String? = null
+    private var lastPort: Int = 60001
+    private var userStopped = true
+    private var reconnectAttempt = 0
     var onConnectionStateChanged: (() -> Unit)? = null
     var onSoundTrigger: ((Int) -> Unit)? = null
 
@@ -56,6 +63,15 @@ class GamepadBridgeService : Service() {
     }
 
     fun connect(host: String, port: Int) {
+        lastHost = host
+        lastPort = port
+        userStopped = false
+        reconnectAttempt = 0
+        reconnectHandler.removeCallbacksAndMessages(null)
+        openConnection(host, port)
+    }
+
+    private fun openConnection(host: String, port: Int) {
         Log.i(TAG, "Connecting to $host:$port")
         networkClient?.stop()
         networkClient = null
@@ -72,6 +88,7 @@ class GamepadBridgeService : Service() {
                 Log.i(TAG, "Network connected as player $playerNum, starting state sender")
                 connected = true
                 connecting = false
+                reconnectAttempt = 0
                 playerNumber = playerNum
                 connectionError = null
                 onConnectionStateChanged?.invoke()
@@ -84,6 +101,7 @@ class GamepadBridgeService : Service() {
                 connectionError = simplifyError(ex)
                 onConnectionStateChanged?.invoke()
                 Log.e(TAG, "Network disconnected: $connectionError")
+                maybeReconnect()
             },
             onVibrate = { strong, weak, duration ->
                 if (vibrationEnabled) {
@@ -92,6 +110,28 @@ class GamepadBridgeService : Service() {
             }
         )
         networkClient?.start()
+    }
+
+    /**
+     * Retry a dropped connection a few times with exponential backoff.
+     * The first connect attempt is not retried: if the user taps Connect and
+     * the server is down, show the error instead of spinning.
+     */
+    private fun maybeReconnect() {
+        if (userStopped) return
+        val host = lastHost ?: return
+        if (reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
+            Log.w(TAG, "Giving up after $MAX_RECONNECT_ATTEMPTS reconnect attempts")
+            return
+        }
+        val delay = RECONNECT_BASE_DELAY_MS shl reconnectAttempt
+        reconnectAttempt++
+        connecting = true
+        onConnectionStateChanged?.invoke()
+        Log.i(TAG, "Reconnecting in ${delay}ms (attempt $reconnectAttempt/$MAX_RECONNECT_ATTEMPTS)")
+        reconnectHandler.postDelayed({
+            if (!userStopped && !connected) openConnection(host, lastPort)
+        }, delay)
     }
 
     private fun startStateSender() {
@@ -125,6 +165,9 @@ class GamepadBridgeService : Service() {
 
     fun disconnect() {
         Log.i(TAG, "Disconnecting")
+        userStopped = true
+        reconnectAttempt = 0
+        reconnectHandler.removeCallbacksAndMessages(null)
         connected = false
         connecting = false
         playerNumber = 1
@@ -218,6 +261,8 @@ class GamepadBridgeService : Service() {
         private const val TAG = "GBService"
         private const val CHANNEL_ID = "gamepad_bridge_channel"
         private const val NOTIF_ID = 1
+        private const val MAX_RECONNECT_ATTEMPTS = 3
+        private const val RECONNECT_BASE_DELAY_MS = 500L
         const val SEND_INTERVAL_MS = 16L
     }
 }

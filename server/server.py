@@ -436,6 +436,7 @@ class VirtualGamepad:
 
 class GamepadBridgeServer:
     MAX_GAMEPADS = 4
+    ACK_INTERVAL = 0.25  # seconds between keepalive bytes to the phone
 
     def __init__(self):
         self.states = [GamepadState() for _ in range(self.MAX_GAMEPADS)]
@@ -446,20 +447,38 @@ class GamepadBridgeServer:
         self._tcp_lock = threading.Lock()
         self._slot_writers: dict[int, tuple[asyncio.StreamWriter, asyncio.AbstractEventLoop]] = {}
 
-    def _allocate_tcp_slot(self, addr: str) -> int | None:
+    def _claim_slot(self, ip: str, addr_key: str):
+        """Allocate a slot, reclaiming stale sessions from the same phone.
+
+        A phone that reconnects comes back with a new source port. If the old
+        socket has not timed out yet, the new connection takes over its slot so
+        the player keeps the same number. Returns (slot, stale) where stale is
+        a list of (slot, writer_info) belonging to the previous connection.
+        """
+        stale = []
         with self._tcp_lock:
+            for key in list(self._tcp_slots):
+                if key == addr_key or key.rsplit(':', 1)[0] != ip:
+                    continue
+                old_slot = self._tcp_slots.pop(key)
+                stale.append((old_slot, self._slot_writers.pop(old_slot, None)))
             used = set(self._tcp_slots.values())
-            for slot in range(self.MAX_GAMEPADS):
-                if slot not in used:
-                    self._tcp_slots[addr] = slot
-                    self.states[slot].gamepad_id = slot
-                    return slot
-            return None
+            slot = None
+            if stale:
+                slot = min(s for s, _ in stale)
+            if slot is None or slot in used:
+                slot = next((s for s in range(self.MAX_GAMEPADS) if s not in used), None)
+            if slot is None:
+                return None, stale
+            self._tcp_slots[addr_key] = slot
+            self.states[slot] = GamepadState()
+            self.states[slot].gamepad_id = slot
+            return slot, stale
 
     def _free_tcp_slot(self, addr: str):
         with self._tcp_lock:
             slot = self._tcp_slots.pop(addr, None)
-            if slot is not None:
+            if slot is not None and self._slot_writers.get(slot) is None:
                 self.states[slot] = GamepadState()
                 self.states[slot].gamepad_id = slot
 
@@ -495,9 +514,18 @@ class GamepadBridgeServer:
 
     async def handle_gamepad_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         addr = writer.get_extra_info('peername')
-        addr_key = f'{addr[0]}:{addr[1]}'
+        ip = addr[0]
+        addr_key = f'{ip}:{addr[1]}'
         print(f'[tcp] Gamepad client connected: {addr_key}')
-        slot = self._allocate_tcp_slot(addr_key)
+        slot, stale = self._claim_slot(ip, addr_key)
+        for old_slot, info in stale:
+            print(f'[tcp] Reclaiming slot {old_slot} from a stale session of {ip}')
+            if info is not None:
+                old_writer, _ = info
+                try:
+                    old_writer.close()
+                except Exception:
+                    pass
         if slot is None:
             print(f'[tcp] No free slots for {addr_key}, rejecting')
             writer.close()
@@ -508,23 +536,33 @@ class GamepadBridgeServer:
         await writer.drain()
         loop = asyncio.get_running_loop()
         self._slot_writers[slot] = (writer, loop)
+        last_ack = 0.0
         try:
             while True:
-                data = await asyncio.wait_for(reader.readexactly(20), timeout=600)
+                data = await asyncio.wait_for(reader.readexactly(20), timeout=5)
                 if len(data) < 20:
                     break
                 self.states[slot].apply_android_report(data)
                 loop.run_in_executor(None, self._uinput_worker, slot)
+                # Application-level keepalive: a successful local write() does
+                # not prove the peer is alive, so the phone needs bytes back.
+                now = time.monotonic()
+                if now - last_ack >= self.ACK_INTERVAL:
+                    writer.write(b'A')
+                    await writer.drain()
+                    last_ack = now
         except (asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionResetError, EOFError):
             pass
         finally:
             print(f'[tcp] Gamepad client disconnected: {addr_key} (slot {slot})')
-            self._slot_writers.pop(slot, None)
-            # Stop any vibration still running on the phone.
-            try:
-                await self._send_vibrate_cmd(writer, 0, 0, 0)
-            except Exception:
-                pass
+            current = self._slot_writers.get(slot)
+            if current is not None and current[0] is writer:
+                self._slot_writers.pop(slot, None)
+                # Stop any vibration still running on the phone.
+                try:
+                    await self._send_vibrate_cmd(writer, 0, 0, 0)
+                except Exception:
+                    pass
             self._free_tcp_slot(addr_key)
             try:
                 writer.close()

@@ -23,14 +23,17 @@ class NetworkClient(
     private var sendThread: Thread? = null
     private var watchThread: Thread? = null
     private var receiveThread: Thread? = null
-    private var lastSendOk = 0L
+    @Volatile
+    private var lastRecvOk = 0L
     @Volatile
     private var running = false
+    @Volatile
+    private var expectedStop = false
     private val sendQueue = ConcurrentLinkedQueue<ByteArray>()
 
     fun start() {
         running = true
-        lastSendOk = System.currentTimeMillis()
+        lastRecvOk = System.currentTimeMillis()
         val thread = Thread({ ->
             try {
                 Log.i(TAG, "Connecting to $host:$port...")
@@ -51,7 +54,7 @@ class NetworkClient(
             } catch (e: Exception) {
                 Log.e(TAG, "Connection failed: ${e.message}")
                 running = false
-                onDisconnected(e)
+                if (!expectedStop) onDisconnected(e)
             }
         }, "net-connect")
         thread.start()
@@ -65,8 +68,15 @@ class NetworkClient(
             try {
                 while (running) {
                     val cmd = stream.read()
-                    if (cmd == -1) break
+                    if (cmd == -1) {
+                        running = false
+                        break
+                    }
+                    lastRecvOk = System.currentTimeMillis()
                     when (cmd.toChar()) {
+                        'A' -> {
+                            // keepalive from the server; the timestamp above is enough
+                        }
                         'V' -> {
                             // 'V' + strong + weak + duration (u16 little-endian)
                             val payload = ByteArray(4)
@@ -103,7 +113,6 @@ class NetworkClient(
                         try {
                             outputStream?.write(data)
                             outputStream?.flush()
-                            lastSendOk = System.currentTimeMillis()
                         } catch (e: Exception) {
                             Log.e(TAG, "Send failed: ${e.message}")
                             running = false
@@ -121,19 +130,18 @@ class NetworkClient(
     private fun watchConnection() {
         var reported = false
         watchThread = Thread({
-            while (true) {
-                Thread.sleep(1000)
-                if (!running && !reported) {
-                    reported = true
-                    onDisconnected(SocketException("Host not responding"))
-                    break
-                }
+            while (running) {
+                Thread.sleep(500)
                 if (!running) break
-                val elapsed = System.currentTimeMillis() - lastSendOk
-                if (elapsed > DISCONNECT_TIMEOUT_MS) {
-                    Log.w(TAG, "No send for ${elapsed}ms, disconnecting")
+                val silence = System.currentTimeMillis() - lastRecvOk
+                if (silence > SERVER_SILENCE_MS) {
+                    Log.w(TAG, "No data from server for ${silence}ms, disconnecting")
                     running = false
                 }
+            }
+            if (!expectedStop && !reported) {
+                reported = true
+                onDisconnected(SocketException("Host not responding"))
             }
         }, "net-watch")
         watchThread?.start()
@@ -146,6 +154,7 @@ class NetworkClient(
     }
 
     fun stop() {
+        expectedStop = true
         running = false
         cleanup()
     }
@@ -163,6 +172,6 @@ class NetworkClient(
     companion object {
         private const val TAG = "NetworkClient"
         private const val TIMEOUT_MS = 5000
-        private const val DISCONNECT_TIMEOUT_MS = 5000L
+        private const val SERVER_SILENCE_MS = 3000L
     }
 }

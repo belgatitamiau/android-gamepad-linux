@@ -77,15 +77,12 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private var optionsVisible = false
     private var screenOff = false
     private var connectionError: String? = null
-    private var retryHost: String? = null
-    private var retryPort: Int = 0
     private var pixelTypeface: Typeface? = null
     private val sbLog = StringBuilder()
     private val GAMEPAD_SOURCES = InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK
     private var currentTheme = 0
     private lateinit var gestureDetector: GestureDetector
-    private val connectTimeoutHandler = Handler(Looper.getMainLooper())
-    private val CONNECT_TIMEOUT_MS = 3000L
+    private val uiHandler = Handler(Looper.getMainLooper())
 
     data class ThemeColors(
         val bg: Int, val bg2: Int, val accent: Int, val accent2: Int,
@@ -109,27 +106,17 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             service?.onConnectionStateChanged = { runOnUiThread {
                 val srv = service
                 if (srv?.connected == true) {
-                    connectionError = null
-                    connectTimeoutHandler.removeCallbacksAndMessages(null)
-                    updateUI()
-                } else if (srv?.connectionError != null) {
-                    // Only update error if timeout hasn't fired yet (retryHost still set).
-                    // After the timeout fires it shows its own error and calls disconnect,
-                    // so we don't want the disconnect's exception to overwrite it.
-                    if (retryHost != null) {
-                        connectionError = srv.connectionError
-                    }
-                } else {
-                    connectionError = null
-                    updateUI()
+                    uiHandler.removeCallbacksAndMessages(null)
                 }
+                connectionError = srv?.connectionError
+                connecting = srv?.connecting == true
+                updateUI()
             } }
             service?.onSoundTrigger = { playerNum -> runOnUiThread { soundManager.playConnectedSequence(playerNum) } }
             pendingConnect?.let { (h, p) ->
                 log("Pending connect to $h:$p")
                 service?.connect(h, p)
                 pendingConnect = null
-                connecting = false
             }
             updateUI()
         }
@@ -156,7 +143,6 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             }
         } else {
             log("QR scan cancelled")
-            stopConnecting()
             if (bound) {
                 service?.disconnect()
             } else {
@@ -286,7 +272,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         val savedHost = prefs.getString("host", "") ?: ""
         val savedPort = prefs.getInt("port", 60001)
         val autoDone = prefs.getBoolean("auto_connect_done", false)
-        val isConn = service?.connected == true || service?.connecting == true || connecting
+        val isConn = isConnected() || isConnecting()
 
         if (savedHost.isNotEmpty() && !isConn && !autoDone) {
             prefs.edit().putBoolean("auto_connect_done", true).apply()
@@ -301,7 +287,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
                 service?.connect(savedHost, savedPort)
                 pendingConnect = null
             }
-            startConnecting()
+            updateUI()
         } else if (!bound) {
             bindService(Intent(this, GamepadBridgeService::class.java), connection, BIND_AUTO_CREATE)
         }
@@ -455,6 +441,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             return
         }
         prefs.edit().putString("host", host).putInt("port", port).apply()
+        connectionError = null
         startService(Intent(this, GamepadBridgeService::class.java))
         pendingConnect = Pair(host, port)
         if (!bound) {
@@ -463,50 +450,15 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             service?.connect(host, port)
             pendingConnect = null
         }
-        startConnecting()
-    }
-
-    private fun startConnecting() {
-        connecting = true
-        connectionError = null
-        retryHost = etHost.text.toString().trim()
-        retryPort = etPort.text.toString().trim().toIntOrNull() ?: 60001
-        log("Connecting...")
         updateUI()
-        connectTimeoutHandler.removeCallbacksAndMessages(null)
-        val targetHost = retryHost ?: ""
-        val targetPort = retryPort.toString()
-        connectTimeoutHandler.postDelayed({
-            if (isConnected()) return@postDelayed
-            retryHost = null
-            val existing = connectionError
-            val reason = existing ?: when {
-                targetHost.isEmpty() -> "no IP entered"
-                targetPort.isEmpty() -> "no port entered"
-                else -> "Can't reach PC — check firewall"
-            }
-            connectionError = reason
-            log("ERROR: $reason")
-            stopConnecting()
-            if (bound) {
-                service?.disconnect()
-            } else {
-                pendingConnect = null
-            }
-            updateUI()
-        }, CONNECT_TIMEOUT_MS)
-    }
-
-    private fun stopConnecting() {
-        connecting = false
-        retryHost = null
-        connectTimeoutHandler.removeCallbacksAndMessages(null)
     }
 
     private fun doDisconnect() {
         log("Disconnecting...")
         pendingConnect = null
         connecting = false
+        connectionError = null
+        uiHandler.removeCallbacksAndMessages(null)
         screenOff = false
         swScreenOff.isChecked = false
         logVisible = false
@@ -529,7 +481,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     }
 
     private fun isConnecting(): Boolean {
-        return if (bound) service?.connecting == true else connecting
+        return if (bound) service?.connecting == true else (connecting || pendingConnect != null)
     }
 
     private fun isConnected(): Boolean {
@@ -547,12 +499,12 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         }
 
         val connected = isConnected()
-        val connecting = isConnecting()
+        val connectingNow = isConnecting()
 
-        btnConnect.isEnabled = !connected && !connecting
-        btnScanQR.isEnabled = !connected && !connecting
-        btnConnect.text = if (connecting) "..." else "Connect"
-        connectPanel.visibility = if (connected || connecting || connectionError != null) View.GONE else View.VISIBLE
+        btnConnect.isEnabled = !connected && !connectingNow
+        btnScanQR.isEnabled = !connected && !connectingNow
+        btnConnect.text = if (connectingNow) "..." else "Connect"
+        connectPanel.visibility = if (connected || connectingNow || connectionError != null) View.GONE else View.VISIBLE
         tvOptions.visibility = if (connected) View.VISIBLE else View.GONE
         tvLog.visibility = if (connected && logVisible) View.VISIBLE else View.GONE
 
@@ -579,6 +531,14 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
                     start()
                 }
             }
+        } else if (connectingNow) {
+            tvPlayerNumber.typeface = pixelTypeface
+            tvPlayerNumber.text = "CONNECTING..."
+            tvPlayerNumber.textSize = 36f
+            tvPlayerNumber.visibility = View.VISIBLE
+            tvPlayerNumber.bringToFront()
+            tvGamepadStatus.visibility = View.GONE
+            blinkAnimator?.cancel()
         } else if (connectionError != null) {
             tvPlayerNumber.text = connectionError
             tvPlayerNumber.typeface = Typeface.DEFAULT
@@ -587,18 +547,11 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             tvPlayerNumber.bringToFront()
             tvGamepadStatus.visibility = View.GONE
             blinkAnimator?.cancel()
-            connectTimeoutHandler.postDelayed({
+            uiHandler.removeCallbacksAndMessages(null)
+            uiHandler.postDelayed({
                 connectionError = null
                 updateUI()
             }, 3000)
-        } else if (connecting) {
-            tvPlayerNumber.typeface = pixelTypeface
-            tvPlayerNumber.text = "CONNECTING..."
-            tvPlayerNumber.textSize = 36f
-            tvPlayerNumber.visibility = View.VISIBLE
-            tvPlayerNumber.bringToFront()
-            tvGamepadStatus.visibility = View.GONE
-            blinkAnimator?.cancel()
         } else {
             tvPlayerNumber.visibility = View.GONE
             tvGamepadStatus.visibility = View.GONE
