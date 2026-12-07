@@ -1,5 +1,5 @@
 <p align="right">
-  <a href="./README.md">EN</a> | <a href="./README.es.md">ES</a> | <a href="./README.pt-BR.md">PT</a> | <strong>JA</strong>
+  <a href="./README.md">EN</a> | <a href="./README.es.md">ES</a> | <a href="./README.pt-BR.md">PT</a> | <strong>JA</strong> | <a href="./README.zh-CN.md">简</a> | <a href="./README.zh-TW.md">繁</a> | <a href="./README.ru.md">RU</a>
 </p>
 
 <div align="center">
