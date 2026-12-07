@@ -1,3 +1,7 @@
+<p align="right">
+  <strong>EN</strong> | <a href="./README.es.md">ES</a> | <a href="./README.pt-BR.md">PT</a> | <a href="./README.ja.md">JA</a>
+</p>
+
 <div align="center">
   <img src=".github/assets/logo.png" alt="KairoPad" width="120">
   <h1>KairoPad</h1>
