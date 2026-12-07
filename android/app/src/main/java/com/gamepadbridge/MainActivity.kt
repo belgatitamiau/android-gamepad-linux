@@ -1,8 +1,10 @@
 package com.gamepadbridge
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.SharedPreferences
 import android.animation.ObjectAnimator
@@ -10,6 +12,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.input.InputManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -27,6 +30,7 @@ import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -55,6 +59,16 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private lateinit var optionsPanel: View
     private lateinit var swScreenOff: Switch
     private lateinit var swVibrate: Switch
+    private lateinit var swBattery: Switch
+    private lateinit var batteryBar: BatteryBar
+    private var batteryEnabled = true
+    private var batteryReceiverRegistered = false
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            applyBatteryLevel(intent)
+        }
+    }
 
     private lateinit var themeBlack: View
     private lateinit var themePink: View
@@ -180,6 +194,8 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         optionsPanel = findViewById(R.id.optionsPanel)
         swScreenOff = findViewById(R.id.swScreenOff)
         swVibrate = findViewById(R.id.swVibrate)
+        swBattery = findViewById(R.id.swBattery)
+        batteryBar = findViewById(R.id.batteryBar)
         themeBlack = findViewById(R.id.themeBlack)
         themePink = findViewById(R.id.themePink)
         themeBlue = findViewById(R.id.themeBlue)
@@ -230,6 +246,10 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         val vibrateOn = prefs.getBoolean("vibrate", true)
         swVibrate.isChecked = vibrateOn
         service?.vibrationEnabled = vibrateOn
+        batteryEnabled = prefs.getBoolean("show_battery", true)
+        swBattery.isChecked = batteryEnabled
+        updateBatteryVisibility()
+        updateBatteryLevel()
         logVisible = false
         tvLog.visibility = View.GONE
         pixelTypeface = ResourcesCompat.getFont(this, R.font.press_start_2p)
@@ -261,8 +281,29 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             service?.vibrationEnabled = checked
         }
 
+        swBattery.setOnCheckedChangeListener { _, checked ->
+            batteryEnabled = checked
+            prefs.edit().putBoolean("show_battery", checked).apply()
+            updateBatteryVisibility()
+        }
+
         log("App started")
+        batteryReceiverRegistered = true
+        ContextCompat.registerReceiver(
+            this,
+            batteryReceiver,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         updateUI()
+    }
+
+    override fun onDestroy() {
+        if (batteryReceiverRegistered) {
+            unregisterReceiver(batteryReceiver)
+            batteryReceiverRegistered = false
+        }
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -369,6 +410,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         tvLog.setTextColor(t.text2)
         tvPlayerNumber.setTextColor(t.accent)
         tvGamepadStatus.setTextColor(t.text2)
+        batteryBar.setAccentColor(t.accent)
         tvOptions.setTextColor(0xFFFFFFFF.toInt())
         val optStyle = GradientDrawable().apply {
             setColor(t.accent2)
@@ -405,6 +447,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             optionsVisible = false
             rootLayout.setBackgroundColor(Color.BLACK)
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            batteryBar.visibility = if (batteryEnabled) View.VISIBLE else View.GONE
         } else {
             if (service?.connected == true) {
                 tvPlayerNumber.visibility = View.VISIBLE
@@ -413,8 +456,26 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
                 connectPanel.visibility = View.VISIBLE
             }
             applyTheme()
+            updateBatteryVisibility()
             tvLog.visibility = if (logVisible) View.VISIBLE else View.GONE
         }
+    }
+
+    private fun updateBatteryVisibility() {
+        batteryBar.visibility = if (batteryEnabled) View.VISIBLE else View.GONE
+    }
+
+    private fun updateBatteryLevel() {
+        val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager ?: return
+        val pct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        if (pct in 0..100) batteryBar.setLevel(pct / 100f)
+    }
+
+    private fun applyBatteryLevel(intent: Intent?) {
+        intent ?: return
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level >= 0 && scale > 0) batteryBar.setLevel(level.toFloat() / scale)
     }
 
     private fun toggleOptions() {
