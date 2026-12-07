@@ -225,7 +225,8 @@ class GamepadState:
 
     def rate(self) -> int:
         """Reports received in the last second."""
-        return len(self._report_times)
+        now = time.time()
+        return sum(1 for t in self._report_times if now - t <= 1.0)
 
     def as_dict(self):
         pressed = [k for k, v in BIT_MAP.items() if self.buttons & v]

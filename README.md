@@ -89,4 +89,10 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 **Requirements**: JDK 17 (Gradle 8.11.1 does not run on Java 25+), Android SDK 34
 
+Tests:
+```bash
+server/.venv/bin/python -m pytest server/tests   # wire format, server side
+cd android && ./gradlew testDebugUnitTest       # wire format, app side
+```
+
 MIT License
