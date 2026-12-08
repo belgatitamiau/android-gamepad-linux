@@ -71,8 +71,8 @@
                 android:contentDescription="Scan QR"
                 android:scaleType="fitCenter"
                 android:padding="2dp"
-                android:layout_width="120dp"
-                android:layout_height="120dp"
+                android:layout_width="108dp"
+                android:layout_height="108dp"
                 android:layout_gravity="center_vertical"
                 android:layout_marginStart="12dp"/>
         </LinearLayout>
