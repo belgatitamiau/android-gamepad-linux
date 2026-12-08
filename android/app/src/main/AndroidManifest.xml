@@ -47,6 +47,7 @@
         <service
             android:name="com.gamepadbridge.GamepadBridgeService"
             android:exported="false"
+            android:stopWithTask="true"
             android:foregroundServiceType="connectedDevice" />
 
     </application>
