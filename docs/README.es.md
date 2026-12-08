@@ -85,7 +85,7 @@ Funciona cualquier control que tu teléfono Android pueda ver, porque es el tel�
 1. **Teléfono** — descargá el APK desde [Releases](https://github.com/belgatitamiau/kairopad-wifi/releases) e instalalo.
 2. **PC** — descargá el zip del código fuente desde el mismo release y extraelo.
 
-   **Windows**: hacé doble clic en `KairoPad.bat`. La primera ejecución crea el entorno virtual, instala las dependencias de Python, ofrece instalar ViGEmBus y abre el panel. Si el teléfono no llega a la PC, corré `KairoPad.bat -Firewall`.
+   **Windows**: hacé doble clic en `KairoPad.bat`. La primera ejecución crea el entorno virtual, instala las dependencias de Python, ofrece instalar ViGEmBus y abre el panel. La consola muestra un QR escaneable y cuántos gamepads hay conectados (`n/4`), y deja el log del servidor en `%TEMP%\kairopad-server.log`. Si el teléfono no llega a la PC, corré `KairoPad.bat -Firewall`.
 
    **Linux**:
 

@@ -85,7 +85,7 @@ Any controller your Android phone can see works, because the phone does the read
 1. **Phone** — download the APK from [Releases](https://github.com/belgatitamiau/kairopad-wifi/releases) and install it.
 2. **PC** — download the source zip from the same release and extract it.
 
-   **Windows**: double-click `KairoPad.bat`. The first run creates a virtual environment, installs its Python dependencies, offers to install ViGEmBus, then opens the dashboard. If the phone cannot reach the PC, run `KairoPad.bat -Firewall`.
+   **Windows**: double-click `KairoPad.bat`. The first run creates a virtual environment, installs its Python dependencies, offers to install ViGEmBus, then opens the dashboard. The console prints a scannable QR and the live player count (`n/4`), and keeps the server log in `%TEMP%\kairopad-server.log`. If the phone cannot reach the PC, run `KairoPad.bat -Firewall`.
 
    **Linux**:
 

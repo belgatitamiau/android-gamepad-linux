@@ -819,6 +819,8 @@ class GamepadBridgeServer:
                 await self._serve_icon(writer)
             elif path == '/api/state':
                 await self._serve_api_state(writer)
+            elif path == '/api/pair':
+                await self._serve_pair(writer)
             else:
                 writer.write(b'HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n')
                 await writer.drain()
@@ -883,7 +885,14 @@ class GamepadBridgeServer:
             device = getattr(self.virtual[i].device, 'device', None)  # evdev InputDevice node
             entry['device'] = getattr(device, 'path', None)
             states_list.append(entry)
-        data = json.dumps({'gamepads': states_list}).encode('utf-8')
+        await self._send_json(writer, {'gamepads': states_list})
+
+    async def _serve_pair(self, writer):
+        """Address the phone has to dial, for a terminal QR."""
+        await self._send_json(writer, {'addr': f'{_detect_local_ip()}:60001'})
+
+    async def _send_json(self, writer, payload):
+        data = json.dumps(payload).encode('utf-8')
         resp = (
             'HTTP/1.1 200 OK\r\n'
             'Content-Type: application/json\r\n'

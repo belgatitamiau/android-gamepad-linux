@@ -237,13 +237,52 @@ try {
     # Get-NetIPConfiguration is missing on old builds; localhost still works.
 }
 
-Write-Title 'KairoPad - Running!'
-Write-Host "  Dashboard: http://$($localIp):$httpPort"
-Write-Host '  TCP port:  60001'
-Write-Host "  Log:       $logFile"
-Write-Host '========================================' -ForegroundColor Cyan
-Write-Host '  Close this window to stop the server'
-Write-Host '  Phone cannot connect? Run: KairoPad.bat -Firewall' -ForegroundColor DarkGray
+# The server is the single source of truth for the pairing address; do not
+# guess it from the adapters here (a VPN would win).
+$pairAddr = $null
+try {
+    $pairAddr = (Invoke-RestMethod -Uri "http://127.0.0.1:$httpPort/api/pair" -TimeoutSec 3).addr
+} catch { }
+if (-not $pairAddr) { $pairAddr = "${localIp}:60001" }
+
+Write-Host ''
+Write-Host "  KairoPad - dashboard http://$($localIp):$httpPort" -ForegroundColor Cyan
+Write-Host "  Scan with the phone app: $pairAddr" -ForegroundColor Cyan
+
+# The QR is ~14 rows now and a default console shows 30, so the block stays short.
+# Half blocks ('▀▄█') fill the cell, so the code looks solid instead of a grid
+# of '#', and two module rows fit in one text row.
+try {
+    $qrRows = & $venvPy (Join-Path $serverDir 'tools\qrterm.py') --raw $pairAddr
+    if ($qrRows) {
+        if ($qrRows.Count % 2 -ne 0) {
+            $qrRows = @($qrRows) + ('0' * $qrRows[0].Length)
+        }
+        $fullBlock = [char]0x2588
+        $upperBlock = [char]0x2580
+        $lowerBlock = [char]0x2584
+        for ($r = 0; $r -lt $qrRows.Count; $r += 2) {
+            $top = $qrRows[$r]
+            $bottom = $qrRows[$r + 1]
+            $cells = [System.Text.StringBuilder]::new()
+            for ($c = 0; $c -lt $top.Length; $c++) {
+                $isTop = $top[$c] -eq '1'
+                $isBottom = $bottom[$c] -eq '1'
+                if ($isTop -and $isBottom) { [void]$cells.Append($fullBlock) }
+                elseif ($isTop) { [void]$cells.Append($upperBlock) }
+                elseif ($isBottom) { [void]$cells.Append($lowerBlock) }
+                else { [void]$cells.Append(' ') }
+            }
+            Write-Host $cells.ToString() -ForegroundColor Black -BackgroundColor White
+        }
+    } else {
+        Write-Host '  (could not draw the QR here, use the dashboard one)' -ForegroundColor Yellow
+    }
+} catch {
+    Write-Host '  (could not draw the QR here, use the dashboard one)' -ForegroundColor Yellow
+}
+
+Write-Host "  Close this window to stop. Phone can't connect? Run KairoPad.bat -Firewall" -ForegroundColor DarkGray
 
 if (-not $NoBrowser) {
     # 127.0.0.1, not localhost: the name resolves to ::1 first, and a filtered
@@ -251,8 +290,21 @@ if (-not $NoBrowser) {
     Start-Process "http://127.0.0.1:$httpPort/" | Out-Null
 }
 
-try {
-    Wait-Process -Id $proc.Id
-} finally {
-    Remove-Item $portFile -ErrorAction SilentlyContinue
+# Live player count. The server keeps logging to a file, so this window is
+# never on the input path: if it blocks, the gamepad keeps working.
+$lastText = ''
+while (-not $proc.HasExited) {
+    $count = -1
+    try {
+        $state = Invoke-RestMethod -Uri "http://127.0.0.1:$httpPort/api/state" -TimeoutSec 2
+        $count = @($state.gamepads | Where-Object { $_.connected }).Count
+    } catch { }
+    $text = if ($count -ge 0) { "  Players: $count/4" } else { '  Players: ?/4  (server not answering)' }
+    if ($text -ne $lastText) {
+        $lastText = $text
+        Write-Host ("`r" + $text.PadRight(50)) -NoNewline
+    }
+    Start-Sleep -Milliseconds 1000
 }
+
+Remove-Item $portFile -ErrorAction SilentlyContinue
