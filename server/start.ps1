@@ -159,6 +159,29 @@ if ($Firewall) {
 
 # --------------------------------------------------------------- server ----
 Write-Title 'KairoPad'
+
+# Double-clicking twice should not fight for the ports: if a server is
+# already answering, just reopen its dashboard.
+if (Test-Path $portFile) {
+    $existingPort = (Get-Content $portFile -Raw).Trim()
+    if ($existingPort) {
+        try {
+            $probe = Invoke-WebRequest -Uri "http://127.0.0.1:$existingPort/api/state" -UseBasicParsing -TimeoutSec 2
+            if ($probe.StatusCode -eq 200) {
+                Write-Host "KairoPad is already running on port $existingPort."
+                if (-not $NoBrowser) {
+                    Start-Process "http://127.0.0.1:$existingPort/" | Out-Null
+                }
+                Write-Host 'Opening the dashboard. Close the running window to stop the server.'
+                Start-Sleep -Seconds 2
+                exit 0
+            }
+        } catch {
+            # Stale port file from a window that was closed the hard way.
+        }
+    }
+}
+
 Remove-Item $portFile -ErrorAction SilentlyContinue
 Write-Host 'Starting the server...'
 
