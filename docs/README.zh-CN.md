@@ -135,17 +135,6 @@ cd android && ./gradlew testDebugUnitTest           # 数据包格式
 cd android && ./gradlew assembleDebug
 ```
 
-### 面板开发模式
-
-设计面板时，能直接指出元素会方便得多：
-
-```bash
-pnpm dev      # http://127.0.0.1:8090，笔记层 + 自动重载
-pnpm notes    # 在终端列出笔记
-```
-
-按 **Anotar**（或 `Alt+N`），点击任意元素并写下要改什么。笔记保存在 `notes/dashboard-notes.json`，不进 git。
-
 需要 JDK 17（Gradle 8.11.1 不支持 Java 25 及以上）和 Android SDK 34。
 
 ## 常见问题

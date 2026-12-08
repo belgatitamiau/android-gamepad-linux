@@ -135,17 +135,6 @@ cd android && ./gradlew testDebugUnitTest           # 리포트 형식
 cd android && ./gradlew assembleDebug
 ```
 
-### 대시보드 개발 모드
-
-대시보드는 요소를 직접 가리키며 만들면 훨씬 편합니다:
-
-```bash
-pnpm dev      # http://127.0.0.1:8090, 노트 오버레이 + 자동 새로고침
-pnpm notes    # 터미널에서 노트 목록 보기
-```
-
-**Anotar**(또는 `Alt+N`)를 누르고 요소를 클릭해 바꿀 내용을 적으세요. 노트는 `notes/dashboard-notes.json`에 저장되고 git에는 들어가지 않습니다.
-
 JDK 17(Gradle 8.11.1은 Java 25 이상에서 동작하지 않습니다)과 Android SDK 34가 필요합니다.
 
 ## 자주 묻는 질문
