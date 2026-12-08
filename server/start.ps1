@@ -185,10 +185,19 @@ if (Test-Path $portFile) {
 Remove-Item $portFile -ErrorAction SilentlyContinue
 Write-Host 'Starting the server...'
 
+# The server logs to a file instead of this console: a console in QuickEdit
+# (any click-drag inside it) blocks the next print and freezes the whole
+# process, input included.
+$logFile = Join-Path ([System.IO.Path]::GetTempPath()) 'kairopad-server.log'
+$errFile = Join-Path ([System.IO.Path]::GetTempPath()) 'kairopad-server.err.log'
+Remove-Item $logFile, $errFile -ErrorAction SilentlyContinue
+
 $proc = Start-Process -FilePath $venvPy `
     -ArgumentList @('-u', $serverPy) `
     -WorkingDirectory $repoDir `
-    -NoNewWindow -PassThru
+    -NoNewWindow -PassThru `
+    -RedirectStandardOutput $logFile `
+    -RedirectStandardError $errFile
 
 $httpPort = $null
 for ($attempt = 0; $attempt -lt 40; $attempt++) {
@@ -202,10 +211,18 @@ for ($attempt = 0; $attempt -lt 40; $attempt++) {
 
 if (-not $httpPort) {
     Remove-Item $portFile -ErrorAction SilentlyContinue
-    if ($proc.HasExited) {
-        Exit-WithMessage "ERROR: the server exited with code $($proc.ExitCode)."
+    if (Test-Path $errFile) {
+        $tail = Get-Content $errFile -Tail 15 -ErrorAction SilentlyContinue
+        if ($tail) {
+            Write-Host ''
+            Write-Host '--- last errors from the server ---' -ForegroundColor Yellow
+            $tail | ForEach-Object { Write-Host $_ }
+        }
     }
-    Exit-WithMessage 'ERROR: the server did not start within 20 seconds.'
+    if ($proc.HasExited) {
+        Exit-WithMessage "ERROR: the server exited with code $($proc.ExitCode). Log: $logFile"
+    }
+    Exit-WithMessage "ERROR: the server did not start within 20 seconds. Log: $logFile"
 }
 
 $localIp = 'localhost'
@@ -223,6 +240,7 @@ try {
 Write-Title 'KairoPad - Running!'
 Write-Host "  Dashboard: http://$($localIp):$httpPort"
 Write-Host '  TCP port:  60001'
+Write-Host "  Log:       $logFile"
 Write-Host '========================================' -ForegroundColor Cyan
 Write-Host '  Close this window to stop the server'
 Write-Host '  Phone cannot connect? Run: KairoPad.bat -Firewall' -ForegroundColor DarkGray
