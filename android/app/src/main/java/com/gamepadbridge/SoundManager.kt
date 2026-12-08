@@ -23,12 +23,12 @@ class SoundManager(private val context: Context) {
 
     private val handler = Handler(Looper.getMainLooper())
 
-    fun playConnectedSequence(playerNumber: Int) {
+    fun playConnectedSequence(playerNumber: Int, withPlayerSound: Boolean) {
         val retroRes = retroSounds.random()
         val mp = MediaPlayer.create(context, retroRes)
         mp.setOnCompletionListener {
             mp.release()
-            playPlayerSound(playerNumber)
+            if (withPlayerSound) playPlayerSound(playerNumber)
         }
         mp.start()
     }

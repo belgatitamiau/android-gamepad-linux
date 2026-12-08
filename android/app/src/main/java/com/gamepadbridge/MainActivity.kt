@@ -10,6 +10,7 @@ import android.content.ServiceConnection
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -18,6 +19,7 @@ import android.hardware.input.InputManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -30,6 +32,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -67,6 +70,18 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private lateinit var swScreenOff: SwitchCompat
     private lateinit var swVibrate: SwitchCompat
     private lateinit var swBattery: SwitchCompat
+    private lateinit var swSounds: SwitchCompat
+    private lateinit var swPlayerSound: SwitchCompat
+    private lateinit var connectProgress: ProgressBar
+    private lateinit var tvConnectStatus: TextView
+    private lateinit var btnCancelConnect: TextView
+    private var connectAnimator: ValueAnimator? = null
+    private var connectStatusTask: Runnable? = null
+    private var connectStartedAt = 0L
+    private var connectingHost = ""
+    private var connectingPort = 0
+    private var soundsEnabled = true
+    private var playerSoundEnabled = false
     private lateinit var batteryBar: BatteryBar
     private var batteryEnabled = true
     private var batteryReceiverRegistered = false
@@ -135,7 +150,9 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
                 connecting = srv?.connecting == true
                 updateUI()
             } }
-            service?.onSoundTrigger = { playerNum -> runOnUiThread { soundManager.playConnectedSequence(playerNum) } }
+            service?.onSoundTrigger = { playerNum -> runOnUiThread {
+                if (soundsEnabled) soundManager.playConnectedSequence(playerNum, playerSoundEnabled)
+            } }
             pendingConnect?.let { (h, p) ->
                 log("Pending connect to $h:$p")
                 service?.connect(h, p)
@@ -205,6 +222,11 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         swScreenOff = findViewById(R.id.swScreenOff)
         swVibrate = findViewById(R.id.swVibrate)
         swBattery = findViewById(R.id.swBattery)
+        swSounds = findViewById(R.id.swSounds)
+        swPlayerSound = findViewById(R.id.swPlayerSound)
+        connectProgress = findViewById(R.id.connectProgress)
+        tvConnectStatus = findViewById(R.id.tvConnectStatus)
+        btnCancelConnect = findViewById(R.id.btnCancelConnect)
         batteryBar = findViewById(R.id.batteryBar)
         themeBlack = findViewById(R.id.themeBlack)
         themePink = findViewById(R.id.themePink)
@@ -261,6 +283,11 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         service?.vibrationEnabled = vibrateOn
         batteryEnabled = prefs.getBoolean("show_battery", true)
         swBattery.isChecked = batteryEnabled
+        soundsEnabled = prefs.getBoolean("sounds", true)
+        playerSoundEnabled = prefs.getBoolean("player_sound", false)
+        swSounds.isChecked = soundsEnabled
+        swPlayerSound.isChecked = playerSoundEnabled
+        swPlayerSound.isEnabled = soundsEnabled
         updateBatteryVisibility()
         updateBatteryLevel()
         logVisible = false
@@ -302,6 +329,16 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             prefs.edit().putBoolean("show_battery", checked).apply()
             updateBatteryVisibility()
         }
+        swSounds.setOnCheckedChangeListener { _, checked ->
+            soundsEnabled = checked
+            prefs.edit().putBoolean("sounds", checked).apply()
+            swPlayerSound.isEnabled = checked
+        }
+        swPlayerSound.setOnCheckedChangeListener { _, checked ->
+            playerSoundEnabled = checked
+            prefs.edit().putBoolean("player_sound", checked).apply()
+        }
+        btnCancelConnect.setOnClickListener { cancelConnect() }
 
         log("App started")
         batteryReceiverRegistered = true
@@ -337,6 +374,8 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             etPort.setText(savedPort.toString())
             log("Auto-connecting to $savedHost:$savedPort...")
             startService(Intent(this, GamepadBridgeService::class.java))
+            connectingHost = savedHost
+            connectingPort = savedPort
             pendingConnect = Pair(savedHost, savedPort)
             if (!bound) {
                 bindService(Intent(this, GamepadBridgeService::class.java), connection, BIND_AUTO_CREATE)
@@ -535,7 +574,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             setStroke((1f * density).toInt().coerceAtLeast(1), (t.accent and 0x00FFFFFF) or 0x55000000)
         }
         btnCloseOptions.imageTintList = ColorStateList.valueOf(t.text)
-        listOf(swScreenOff, swVibrate, swBattery).forEach { sw ->
+        listOf(swScreenOff, swVibrate, swBattery, swSounds, swPlayerSound).forEach { sw ->
             sw.thumbTintList = ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                 intArrayOf(t.accent, t.text2)
@@ -549,6 +588,10 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         tvLog.setTextColor(t.text2)
         tvPlayerNumber.setTextColor(t.accent)
         tvGamepadStatus.setTextColor(t.text2)
+        connectProgress.progressTintList = ColorStateList.valueOf(t.accent)
+        connectProgress.progressBackgroundTintList = ColorStateList.valueOf((t.text2 and 0x00FFFFFF) or 0x33000000)
+        tvConnectStatus.setTextColor(t.text2)
+        btnCancelConnect.setTextColor(t.accent)
         batteryBar.setAccentColor(t.accent)
         tvOptions.setTextColor(0xFFFFFFFF.toInt())
         val optStyle = GradientDrawable().apply {
@@ -618,12 +661,14 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         if (level >= 0 && scale > 0) batteryBar.setLevel(level.toFloat() / scale)
     }
 
-    private fun toggleOptions() {
-        optionsVisible = !optionsVisible
-        optionsPanel.visibility = if (optionsVisible) View.VISIBLE else View.GONE
-        optionsScrim.visibility = if (optionsVisible) View.VISIBLE else View.GONE
-        if (optionsVisible) bringOverlayToFront()
+    private fun setOptionsVisible(visible: Boolean) {
+        optionsVisible = visible
+        optionsPanel.visibility = if (visible) View.VISIBLE else View.GONE
+        optionsScrim.visibility = if (visible) View.VISIBLE else View.GONE
+        if (visible) bringOverlayToFront()
     }
+
+    private fun toggleOptions() = setOptionsVisible(!optionsVisible)
 
     /** The player label and the battery bar call bringToFront(), so the
      *  overlay order has to be re-applied whenever the panel is shown. */
@@ -653,6 +698,8 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         }
         prefs.edit().putString("host", host).putInt("port", port).apply()
         connectionError = null
+        connectingHost = host
+        connectingPort = port
         startService(Intent(this, GamepadBridgeService::class.java))
         pendingConnect = Pair(host, port)
         if (!bound) {
@@ -664,6 +711,47 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         updateUI()
     }
 
+    private fun startConnectingUi() {
+        if (connectAnimator != null) return
+        connectStartedAt = SystemClock.elapsedRealtime()
+        connectProgress.visibility = View.VISIBLE
+        tvConnectStatus.visibility = View.VISIBLE
+        btnCancelConnect.visibility = View.VISIBLE
+        connectProgress.progress = 0
+        connectAnimator = ValueAnimator.ofInt(0, 92).apply {
+            duration = 12000
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { connectProgress.progress = it.animatedValue as Int }
+            start()
+        }
+        val task = object : Runnable {
+            override fun run() {
+                val secs = ((SystemClock.elapsedRealtime() - connectStartedAt) / 1000).toInt()
+                val host = connectingHost.ifEmpty { etHost.text.toString().trim() }
+                val port = if (connectingPort != 0) connectingPort else etPort.text.toString().toIntOrNull() ?: 60001
+                tvConnectStatus.text = "> TCP $host:$port  ·  waiting for player slot  ${secs}s"
+                uiHandler.postDelayed(this, 500)
+            }
+        }
+        connectStatusTask = task
+        uiHandler.post(task)
+    }
+
+    private fun stopConnectingUi() {
+        connectAnimator?.cancel()
+        connectAnimator = null
+        connectStatusTask?.let { uiHandler.removeCallbacks(it) }
+        connectStatusTask = null
+        connectProgress.visibility = View.GONE
+        tvConnectStatus.visibility = View.GONE
+        btnCancelConnect.visibility = View.GONE
+    }
+
+    private fun cancelConnect() {
+        log("Connect cancelled")
+        doDisconnect()
+    }
+
     private fun doDisconnect() {
         log("Disconnecting...")
         pendingConnect = null
@@ -673,8 +761,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         screenOff = false
         swScreenOff.isChecked = false
         logVisible = false
-        optionsVisible = false
-        optionsPanel.visibility = View.GONE
+        setOptionsVisible(false)
         tvLog.visibility = View.GONE
         btnToggleLog.text = "Log"
         if (bound) {
@@ -717,6 +804,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
 
         val connected = isConnected()
         val connectingNow = isConnecting()
+        if (connectingNow) startConnectingUi() else stopConnectingUi()
 
         btnConnect.isEnabled = !connected && !connectingNow
         btnScanQR.isEnabled = !connected && !connectingNow
@@ -845,6 +933,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         val deviceId = event.deviceId
         val slot = mgr.getOrAssignSlot(deviceId)
         if (slot < 0) return
+        if (tvGamepadStatus.visibility == View.VISIBLE) updateUI()
         val state = mgr.getStateBySlot(slot) ?: return
         val pressed = event.action == KeyEvent.ACTION_DOWN
         val repeat = event.repeatCount > 0
@@ -888,6 +977,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         val deviceId = event.deviceId
         val slot = mgr.getOrAssignSlot(deviceId)
         if (slot < 0) return
+        if (tvGamepadStatus.visibility == View.VISIBLE) updateUI()
         val state = mgr.getStateBySlot(slot) ?: return
 
         val axes = deviceAxes.getOrPut(deviceId) {
