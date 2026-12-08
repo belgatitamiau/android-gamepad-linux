@@ -15,35 +15,46 @@ import signal
 import importlib
 import ctypes
 import errno
+import tempfile
 
 SYSTEM = platform.system()
+IS_WINDOWS = SYSTEM == "Windows"
+
+# Logs matter more when the launcher redirects stdout to a file or pipe.
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+except (AttributeError, ValueError):
+    pass
+
+
+def _port_file_path() -> str:
+    """Same file name on every OS; the launchers read it to find the port."""
+    return os.path.join(tempfile.gettempdir(), 'gamepad-bridge-port')
 
 def check_vigembus_installed() -> bool:
-    if SYSTEM != "Windows":
+    if not IS_WINDOWS:
         return True
     try:
         import winreg
         key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"System\CurrentControlSet\Services\ViGEmBus")
         winreg.CloseKey(key)
         return True
-    except FileNotFoundError:
+    except (FileNotFoundError, OSError):
         return False
 
 def install_vigembus_driver():
     import urllib.request
-    import tempfile
     import ctypes
-    
+
     url = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_Setup_1.22.0.exe"
-    temp_dir = tempfile.gettempdir()
-    installer_path = os.path.join(temp_dir, "ViGEmBus_Setup_1.22.0.exe")
-    
+    installer_path = os.path.join(tempfile.gettempdir(), "ViGEmBus_Setup_1.22.0.exe")
+
     print("[*] ViGEmBus driver not found. Downloading installer...")
     try:
         urllib.request.urlretrieve(url, installer_path)
         print(f"[*] Downloaded installer to {installer_path}")
         print("[*] Launching installer with Admin privileges. Please approve the UAC prompt...")
-        
+
         ret = ctypes.windll.shell32.ShellExecuteW(
             None, "runas", installer_path, "/passive /norestart", None, 1
         )
@@ -57,6 +68,26 @@ def install_vigembus_driver():
     except Exception as e:
         print(f"[!] Error downloading or installing ViGEmBus: {e}")
         sys.exit(1)
+
+
+def ensure_windows_driver():
+    """Require ViGEmBus on Windows, offering the automatic install."""
+    if not IS_WINDOWS or check_vigembus_installed():
+        return
+    print("[!] ViGEmBus is not installed: it is what creates the virtual Xbox 360")
+    print("    pads on Windows. Without it the dashboard works but games see nothing.")
+    print("    Download: https://github.com/nefarius/ViGEmBus/releases")
+    if os.environ.get("KAIROPAD_NO_DRIVER_INSTALL"):
+        print("[!] Skipping the automatic install (KAIROPAD_NO_DRIVER_INSTALL is set).")
+        sys.exit(1)
+    try:
+        answer = input("[?] Download and install ViGEmBus now? [Y/n] ").strip().lower()
+    except EOFError:
+        answer = "n"
+    if answer not in ("", "y", "yes"):
+        print("[!] ViGEmBus is required. Install it and run KairoPad again.")
+        sys.exit(1)
+    install_vigembus_driver()
 
 def _missing_deps():
     """Return the pip specs for dependencies that are not importable yet."""
@@ -76,6 +107,10 @@ def _missing_deps():
             globals()["vgamepad"] = __import__("vgamepad")
         except ImportError:
             missing.append("vgamepad")
+        except Exception:
+            # Installed, but the ViGEm bus is unavailable: importing vgamepad
+            # connects to it. ensure_windows_driver() reports that in prose.
+            pass
     return missing
 
 
@@ -192,6 +227,59 @@ if SYSTEM == "Linux":
 else:
     XBOX_CAPS = {}
 
+if IS_WINDOWS:
+    # vgamepad is imported lazily: without the ViGEmBus driver its import
+    # fails while connecting to the bus, and that must not break the import
+    # of this module (tests, `--help`, the driver check itself).
+    def _load_vgamepad():
+        module = globals().get("vgamepad")
+        if module is not None:
+            return module
+        try:
+            module = __import__("vgamepad")
+        except ImportError:
+            print("[!] vgamepad is not installed. Run:")
+            print("    pip install -r server/requirements-windows.txt")
+            sys.exit(1)
+        except Exception as e:
+            print(f"[!] vgamepad could not start: {e}")
+            print("    That usually means ViGEmBus is missing or broken.")
+            print("    Download: https://github.com/nefarius/ViGEmBus/releases")
+            sys.exit(1)
+        globals()["vgamepad"] = module
+        return module
+
+    _WINDOWS_BUTTONS = None
+
+    def _windows_buttons():
+        global _WINDOWS_BUTTONS
+        if _WINDOWS_BUTTONS is None:
+            vg = _load_vgamepad()
+            _WINDOWS_BUTTONS = {
+                'A': vg.XUSB_BUTTON.XUSB_GAMEPAD_A,
+                'B': vg.XUSB_BUTTON.XUSB_GAMEPAD_B,
+                'X': vg.XUSB_BUTTON.XUSB_GAMEPAD_X,
+                'Y': vg.XUSB_BUTTON.XUSB_GAMEPAD_Y,
+                'LB': vg.XUSB_BUTTON.XUSB_GAMEPAD_LEFT_SHOULDER,
+                'RB': vg.XUSB_BUTTON.XUSB_GAMEPAD_RIGHT_SHOULDER,
+                'SELECT': vg.XUSB_BUTTON.XUSB_GAMEPAD_BACK,
+                'START': vg.XUSB_BUTTON.XUSB_GAMEPAD_START,
+                'HOME': vg.XUSB_BUTTON.XUSB_GAMEPAD_GUIDE,
+                'L3': vg.XUSB_BUTTON.XUSB_GAMEPAD_LEFT_THUMB,
+                'R3': vg.XUSB_BUTTON.XUSB_GAMEPAD_RIGHT_THUMB,
+                'DPAD_UP': vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_UP,
+                'DPAD_DOWN': vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_DOWN,
+                'DPAD_LEFT': vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_LEFT,
+                'DPAD_RIGHT': vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_RIGHT,
+            }
+        return _WINDOWS_BUTTONS
+else:
+    def _load_vgamepad():
+        raise RuntimeError("vgamepad is only used on Windows")
+
+    def _windows_buttons():
+        return {}
+
 
 class GamepadState:
     def __init__(self):
@@ -269,7 +357,46 @@ class GamepadState:
 # Virtual Gamepad (runs in its own thread)
 # -------------------------------------------------------------------
 
+# Windows rumble needs a watchdog because ViGEm notifications are one-shot
+# motor values with no duration attached.
+_WIN_PADS: list["VirtualGamepad"] = []
+_WIN_PADS_LOCK = threading.Lock()
+_WIN_WATCHDOG: threading.Thread | None = None
+
+
+def _start_windows_ff_watchdog():
+    global _WIN_WATCHDOG
+    with _WIN_PADS_LOCK:
+        if _WIN_WATCHDOG is not None:
+            return
+        _WIN_WATCHDOG = threading.Thread(
+            target=_windows_ff_watchdog, daemon=True, name='win-ff-watchdog'
+        )
+        _WIN_WATCHDOG.start()
+
+
+def _windows_ff_watchdog():
+    while True:
+        time.sleep(0.1)
+        now = time.monotonic()
+        with _WIN_PADS_LOCK:
+            pads = list(_WIN_PADS)
+        for pad in pads:
+            try:
+                pad._windows_ff_tick(now)
+            except Exception:
+                pass
+
+
 class VirtualGamepad:
+    # Windows has no effect duration: a game just sets motor speeds and keeps
+    # rewriting them while it vibrates. Send the phone a finite one-shot,
+    # refresh it while the game keeps the motors on, and stop it when the
+    # notifications go quiet.
+    WINDOWS_RUMBLE_MS = 400
+    WINDOWS_RUMBLE_REFRESH = 0.2
+    WINDOWS_RUMBLE_HOLD = 0.3
+
     def __init__(self, gamepad_id: int, on_rumble=None):
         self.gamepad_id = gamepad_id
         self.device = None
@@ -277,9 +404,15 @@ class VirtualGamepad:
         self._last = None             # last emitted state signature
         self._effects = {}           # effect id -> (strong, weak, length_ms)
         self._on_rumble = on_rumble  # callback: (gamepad_id, strong, weak, duration_ms)
+        self._win_last_rumble = (0, 0)
+        self._win_last_rumble_at = 0.0
+        self._win_rumble_deadline = 0.0
+        self._warned = False
         self._create()
         if SYSTEM == "Linux" and self.device is not None:
             self._start_ff_monitor()
+        elif IS_WINDOWS and self.device is not None:
+            self._start_windows_ff()
 
     def _create(self):
         try:
@@ -291,13 +424,50 @@ class VirtualGamepad:
                     vendor=0x045e, product=0x028e, version=0x110,
                 )
                 print(f'[uinput] Created virtual gamepad #{self.gamepad_id} with FF_RUMBLE')
-            elif SYSTEM == "Windows":
-                self.device = vgamepad.VX360Gamepad()
+            elif IS_WINDOWS:
+                vg = _load_vgamepad()
+                self.device = vg.VX360Gamepad()
                 print(f'[vgamepad] Created virtual gamepad #{self.gamepad_id}')
         except Exception as e:
             tag = "uinput" if SYSTEM == "Linux" else "vgamepad"
             print(f'[{tag}] Failed to create gamepad #{self.gamepad_id}: {e}')
             self.device = None
+
+    def _start_windows_ff(self):
+        """Forward rumble to the phone through ViGEm's notification callback."""
+        def _notify(client, target, large_motor, small_motor, led_number, user_data):
+            strong = int(large_motor) & 0xFF
+            weak = int(small_motor) & 0xFF
+            now = time.monotonic()
+            if strong == 0 and weak == 0:
+                # ViGEm also notifies (0, 0) for non-FF reports while the
+                # motors are still spinning, so never stop on these: the
+                # watchdog stops the phone when the game really goes quiet.
+                return
+            pair = (strong, weak)
+            self._win_rumble_deadline = now + self.WINDOWS_RUMBLE_HOLD
+            if pair == self._win_last_rumble and now - self._win_last_rumble_at < self.WINDOWS_RUMBLE_REFRESH:
+                return
+            self._win_last_rumble = pair
+            self._win_last_rumble_at = now
+            self._send_rumble(strong, weak, self.WINDOWS_RUMBLE_MS)
+
+        try:
+            self.device.register_notification(_notify)
+        except Exception as e:
+            print(f'[vgamepad] Rumble unavailable for gamepad #{self.gamepad_id}: {e}')
+            return
+        print(f'[vgamepad] Rumble forwarded to the phone for gamepad #{self.gamepad_id}')
+        with _WIN_PADS_LOCK:
+            _WIN_PADS.append(self)
+        _start_windows_ff_watchdog()
+
+    def _windows_ff_tick(self, now: float):
+        """Stop the phone once the game stopped refreshing the motors."""
+        if self._win_rumble_deadline and now >= self._win_rumble_deadline:
+            self._win_rumble_deadline = 0.0
+            self._win_last_rumble = (0, 0)
+            self._send_rumble(0, 0, 0)
 
     def _start_ff_monitor(self):
         """Background thread: answer FF requests and forward playback."""
@@ -407,28 +577,10 @@ class VirtualGamepad:
                     d.write(e.EV_ABS, e.ABS_HAT0X, hx)
                     d.write(e.EV_ABS, e.ABS_HAT0Y, hy)
                     d.syn()
-                elif SYSTEM == "Windows":
+                elif IS_WINDOWS:
                     d = self.device
-                    
-                    mapping = {
-                        'A': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_A,
-                        'B': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_B,
-                        'X': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_X,
-                        'Y': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_Y,
-                        'LB': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_LEFT_SHOULDER,
-                        'RB': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_RIGHT_SHOULDER,
-                        'SELECT': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_BACK,
-                        'START': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_START,
-                        'HOME': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_GUIDE,
-                        'L3': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_LEFT_THUMB,
-                        'R3': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_RIGHT_THUMB,
-                        'DPAD_UP': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_UP,
-                        'DPAD_DOWN': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_DOWN,
-                        'DPAD_LEFT': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_LEFT,
-                        'DPAD_RIGHT': vgamepad.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_RIGHT,
-                    }
-                    
-                    for name, button_val in mapping.items():
+
+                    for name, button_val in _windows_buttons().items():
                         if state.buttons & BIT_MAP[name]:
                             d.press_button(button=button_val)
                         else:
@@ -441,8 +593,17 @@ class VirtualGamepad:
                     d.right_trigger(value=state.rt)
                     
                     d.update()
-            except Exception:
-                pass
+            except Exception as e:
+                # Log once per pad: a silent failure looks like "it stopped working".
+                if not self._warned:
+                    self._warned = True
+                    print(f'[update] Gamepad #{self.gamepad_id} update failed: {e}')
+
+    def reset(self):
+        """Release every input so a disconnect never leaves a stuck button."""
+        neutral = GamepadState()
+        neutral.gamepad_id = self.gamepad_id
+        self.update(neutral)
 
 
 
@@ -461,6 +622,33 @@ class GamepadBridgeServer:
         self._tcp_lock = threading.Lock()
         self._slot_writers: dict[int, tuple[asyncio.StreamWriter, asyncio.AbstractEventLoop]] = {}
         self._rumble_until = [0.0] * self.MAX_GAMEPADS
+        self._settle_windows_pads()
+
+    def _settle_windows_pads(self):
+        """Push a clean neutral report into every Windows pad.
+
+        A new ViGEm pad starts with uninitialised stick values and XInput only
+        refreshes on a report that differs from the previous one, so the idle
+        players (2-4) show up as drifting sticks in games. A few rounds of
+        nudges ending in the neutral report settle all four.
+        """
+        if not IS_WINDOWS:
+            return
+        pads = [pad for pad in self.virtual if pad.device is not None]
+        if not pads:
+            return
+        try:
+            for step in range(8):
+                for pad in pads:
+                    pad.device.left_joystick(step + 1, step + 1)
+                    pad.device.update()
+                time.sleep(0.06)
+            for pad in pads:
+                pad.device.reset()
+                pad.device.update()
+            time.sleep(0.1)
+        except Exception as e:
+            print(f'[vgamepad] Could not initialise the virtual pads: {e}')
 
     def _claim_slot(self, ip: str, addr_key: str):
         """Allocate a slot, reclaiming stale sessions from the same phone.
@@ -576,9 +764,14 @@ class GamepadBridgeServer:
             current = self._slot_writers.get(slot)
             if current is not None and current[0] is writer:
                 self._slot_writers.pop(slot, None)
-                # Stop any vibration still running on the phone.
+                # Stop any vibration still running on the phone and release
+                # the inputs so the game does not keep a stuck button.
                 try:
                     await self._send_vibrate_cmd(writer, 0, 0, 0)
+                except Exception:
+                    pass
+                try:
+                    self.virtual[slot].reset()
                 except Exception:
                     pass
             self._free_tcp_slot(addr_key)
@@ -719,11 +912,45 @@ def _detect_local_ip() -> str:
         s.close()
     return ip
 
+
+def _listen_socket(port: int) -> socket.socket:
+    """Bound listening socket, IPv6 dual-stack when the OS allows it.
+
+    ``localhost`` resolves to ::1 first. With an IPv4-only listener the
+    browser tries ::1, waits for the SYN to be dropped and only then falls
+    back to 127.0.0.1: ~140 ms per connection on Windows (the firewall drops
+    instead of rejecting). Since the dashboard opens a new socket per poll,
+    every refresh paid that fallback and the page crawled. Dual-stack accepts
+    both families on one socket, so IPv4 LAN clients still work.
+    """
+    try:
+        sock = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        try:
+            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        except OSError:
+            sock.close()
+            raise
+        if not IS_WINDOWS:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(('::', port))
+        sock.listen(128)
+        return sock
+    except OSError:
+        # IPv6 disabled or dual-stack not supported: fall back to IPv4 only.
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        if not IS_WINDOWS:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(('0.0.0.0', port))
+        sock.listen(128)
+        return sock
+
 # -------------------------------------------------------------------
 # MAIN
 # -------------------------------------------------------------------
 
 async def main():
+    ensure_windows_driver()
+
     # try 8080, fall back to random free port
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as stmp:
         stmp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -752,13 +979,13 @@ async def main():
     srv = GamepadBridgeServer()
     reuse_port_opt = (SYSTEM == 'Linux')
     tcp_server = await asyncio.start_server(srv.handle_gamepad_client, '0.0.0.0', 60001, reuse_port=reuse_port_opt)
-    http_server = await asyncio.start_server(srv.handle_http, '0.0.0.0', http_port, reuse_port=reuse_port_opt)
+    http_server = await asyncio.start_server(srv.handle_http, sock=_listen_socket(http_port))
     local_ip = _detect_local_ip()
     print(f'[server] TCP gamepad listener on :60001')
     print(f'[server] HTTP dashboard on :{http_port}')
     print(f'[server] Open http://{local_ip}:{http_port}/ in a browser')
     try:
-        with open('/tmp/gamepad-bridge-port', 'w') as f:
+        with open(_port_file_path(), 'w') as f:
             f.write(str(http_port))
     except OSError:
         pass

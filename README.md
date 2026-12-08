@@ -15,6 +15,7 @@
   <a href="https://github.com/belgatitamiau/kairopad-wifi/releases"><img src=".github/assets/badges/release.svg" alt="Release 1.3.1"></a>
   <img src=".github/assets/badges/android.svg" alt="Android 7.0+">
   <img src=".github/assets/badges/linux.svg" alt="Linux (uinput)">
+  <img src=".github/assets/badges/windows.svg" alt="Windows (ViGEmBus)">
   <img src=".github/assets/badges/python.svg" alt="Python 3.11+">
   <img src=".github/assets/badges/players.svg" alt="Up to 4 players">
   <img src=".github/assets/badges/rumble.svg" alt="Rumble support">
@@ -27,7 +28,7 @@
 
 ## What is KairoPad?
 
-KairoPad turns the controller you already own into a **real Xbox 360 gamepad** on your PC. The phone streams input over Wi-Fi to a small Python server, which injects it through Linux `uinput` — so Steam and every other game or emulator pick it up natively, with no drivers to install and no root.
+KairoPad turns the controller you already own into a **real Xbox 360 gamepad** on your PC. The phone streams input over Wi-Fi to a small Python server, which injects it through Linux `uinput` (or ViGEmBus on Windows) — so Steam and every other game or emulator pick it up natively, with no root.
 
 Made for couch setups: a telescopic controller clipped to the phone, or any Bluetooth / USB-OTG pad your phone can see.
 
@@ -49,7 +50,7 @@ Made for couch setups: a telescopic controller clipped to the phone, or any Blue
 **Play**
 - Up to **4 players**, one phone each; every phone gets its own virtual controller.
 - Works with **any controller the phone supports**: Bluetooth, USB-OTG or telescopic (tested with a GameSir X5 Lite).
-- Games see a **real Xbox 360 pad** through `uinput`: Steam Input, XInput titles, emulators, anything.
+- Games see a **real Xbox 360 pad** through `uinput` on Linux and ViGEmBus on Windows: Steam Input, XInput titles, emulators, anything.
 - **Reconnects by itself** after a Wi-Fi blip (three attempts with backoff) and keeps your player number.
 
 **Feel**
@@ -82,7 +83,11 @@ Any controller your Android phone can see works, because the phone does the read
 ## Quick start
 
 1. **Phone** — download the APK from [Releases](https://github.com/belgatitamiau/kairopad-wifi/releases) and install it.
-2. **PC** — download the source zip from the same release, extract it and run the server:
+2. **PC** — download the source zip from the same release and extract it.
+
+   **Windows**: double-click `KairoPad.bat`. The first run creates a virtual environment, installs its Python dependencies, offers to install ViGEmBus, then opens the dashboard. If the phone cannot reach the PC, run `KairoPad.bat -Firewall`.
+
+   **Linux**:
 
    ```bash
    bash server/start.sh
@@ -93,14 +98,16 @@ Any controller your Android phone can see works, because the phone does the read
 
 ## Requirements
 
-**PC**: Linux and Python 3.11 or newer. `evdev` is built on first run, so you may need a compiler and the Python headers (`gcc` + `python3-devel` on Fedora, `build-essential` + `python3-dev` on Debian/Ubuntu).
+**PC**: Linux or Windows 10/11, and Python 3.11 or newer.
 
-Writing to `/dev/uinput` needs a one-time udev rule:
+On Linux, `evdev` is built on first run, so you may need a compiler and the Python headers (`gcc` + `python3-devel` on Fedora, `build-essential` + `python3-dev` on Debian/Ubuntu). Writing to `/dev/uinput` needs a one-time udev rule:
 
 ```bash
 echo 'KERNEL=="uinput", MODE="0666"' | sudo tee /etc/udev/rules.d/99-uinput.rules
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
+
+On Windows the pads go through [ViGEmBus](https://github.com/nefarius/ViGEmBus): the server offers to download and install it the first time it is missing. Windows may ask for firewall permission the first time Python listens; if the phone cannot reach the PC, run `KairoPad.bat -Firewall` to add the inbound rule.
 
 **Phone**: Android 7.0 or newer. Keep the app in the foreground while playing: Android does not deliver gamepad input to background apps, and the screen-off mode is there to keep it awake while blacked out.
 
@@ -112,7 +119,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 flowchart LR
     C[Controller] --> P[Android app]
     P -- "20-byte reports · TCP 60001" --> S[Python server]
-    S -- uinput --> V[Virtual Xbox 360 pad]
+    S -- "uinput · ViGEmBus" --> V[Virtual Xbox 360 pad]
     V --> G[Game / Steam]
     G -- force feedback --> V
     V -- "EV_FF playback" --> S
@@ -121,14 +128,17 @@ flowchart LR
     S -- "live state · HTTP" --> D[Web dashboard]
 ```
 
-The app captures controller events, packs the full pad state into a fixed 20-byte report and sends about 60 a second. The server writes each report into a virtual Xbox 360 device through `uinput`. The reverse path carries rumble commands, and a keepalive byte lets the phone notice when the PC goes away instead of pretending it is still connected.
+The app captures controller events, packs the full pad state into a fixed 20-byte report and sends about 60 a second. The server writes each report into a virtual Xbox 360 device through `uinput` on Linux or ViGEmBus on Windows. The reverse path carries rumble commands, and a keepalive byte lets the phone notice when the PC goes away instead of pretending it is still connected.
 
 ## Development
 
 ```bash
-# server
+# server (Linux)
 server/.venv/bin/python -m pytest server/tests     # wire format
 server/.venv/bin/python server/tools/fftest.py     # pulse the rumble of pad 0
+
+# server (Windows)
+server\.venv\Scripts\python -m pytest server/tests
 
 # android
 cd android && ./gradlew testDebugUnitTest           # wire format
@@ -155,7 +165,7 @@ Android only delivers gamepad input to the focused app. Screen-off mode keeps th
 Yes, up to four, each as a separate player.
 
 **Windows?**
-Planned through `vgamepad` / ViGEmBus; the current release targets Linux.
+Yes, on Windows 10/11 the pads are created through ViGEmBus, which the launcher offers to install. Rumble works there too: the game's motor speeds are forwarded to the phone.
 
 ## Privacy
 

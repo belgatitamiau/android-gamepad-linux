@@ -203,7 +203,7 @@
   .nub {
     position: absolute; left: 50%; top: 50%; width: 30px; height: 30px;
     margin: -15px 0 0 -15px; border-radius: 50%;
-    background: var(--muted); transition: transform .05s linear, background .1s ease;
+    background: var(--muted); transition: transform .09s linear, background .1s ease;
   }
   /* L3/R3 encienden el nub; mover el stick lo apaga. */
   .stick.pressed:not(.moved) .nub { background: var(--accent); }
@@ -216,7 +216,7 @@
   .bar.rt { left: 371px; top: 35px; }
   .bar i {
     position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
-    background: var(--accent); transition: height .06s linear;
+    background: var(--accent); transition: height .09s linear;
   }
 
   .abxy {
@@ -324,7 +324,7 @@
 <script>
 "use strict";
 
-const POLL_MS = 100;
+const POLL_MS = 66;
 const OFFLINE_POLL_MS = 800;
 
 const $ = (id) => document.getElementById(id);

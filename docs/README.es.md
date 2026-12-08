@@ -15,6 +15,7 @@
   <a href="https://github.com/belgatitamiau/kairopad-wifi/releases"><img src="../.github/assets/badges/release.svg" alt="Versión 1.3.1"></a>
   <img src="../.github/assets/badges/android.svg" alt="Android 7.0+">
   <img src="../.github/assets/badges/linux.svg" alt="Linux (uinput)">
+  <img src="../.github/assets/badges/windows.svg" alt="Windows (ViGEmBus)">
   <img src="../.github/assets/badges/python.svg" alt="Python 3.11+">
   <img src="../.github/assets/badges/players.svg" alt="Hasta 4 jugadores">
   <img src="../.github/assets/badges/rumble.svg" alt="Soporte de vibración">
@@ -27,7 +28,7 @@
 
 ## ¿Qué es KairoPad?
 
-KairoPad convierte el control que ya tenés en un **gamepad Xbox 360 real** en tu PC. El teléfono envía la entrada por Wi-Fi a un pequeño servidor en Python, que la inyecta a través de `uinput` de Linux: Steam y cualquier otro juego o emulador la detectan de forma nativa, sin instalar drivers y sin root.
+KairoPad convierte el control que ya tenés en un **gamepad Xbox 360 real** en tu PC. El teléfono envía la entrada por Wi-Fi a un pequeño servidor en Python, que la inyecta a través de `uinput` de Linux (o ViGEmBus en Windows): Steam y cualquier otro juego o emulador la detectan de forma nativa, sin root.
 
 Pensado para jugar desde el sillón: un control telescópico enganchado al teléfono, o cualquier control Bluetooth / USB-OTG que el teléfono reconozca.
 
@@ -49,7 +50,7 @@ Pensado para jugar desde el sillón: un control telescópico enganchado al telé
 **Jugar**
 - Hasta **4 jugadores**, un teléfono cada uno; cada teléfono obtiene su propio control virtual.
 - Funciona con **cualquier control que el teléfono soporte**: Bluetooth, USB-OTG o telescópico (probado con un GameSir X5 Lite).
-- Los juegos ven un **gamepad Xbox 360 real** a través de `uinput`: Steam Input, juegos XInput, emuladores, lo que sea.
+- Los juegos ven un **gamepad Xbox 360 real** a través de `uinput` en Linux y ViGEmBus en Windows: Steam Input, juegos XInput, emuladores, lo que sea.
 - **Se reconecta solo** después de un corte de Wi-Fi (tres intentos con espera creciente) y conserva tu número de jugador.
 
 **Sensación**
@@ -82,7 +83,11 @@ Funciona cualquier control que tu teléfono Android pueda ver, porque es el tel�
 ## Inicio rápido
 
 1. **Teléfono** — descargá el APK desde [Releases](https://github.com/belgatitamiau/kairopad-wifi/releases) e instalalo.
-2. **PC** — descargá el zip del código fuente desde el mismo release, extraelo y ejecutá el servidor:
+2. **PC** — descargá el zip del código fuente desde el mismo release y extraelo.
+
+   **Windows**: hacé doble clic en `KairoPad.bat`. La primera ejecución crea el entorno virtual, instala las dependencias de Python, ofrece instalar ViGEmBus y abre el panel. Si el teléfono no llega a la PC, corré `KairoPad.bat -Firewall`.
+
+   **Linux**:
 
    ```bash
    bash server/start.sh
@@ -93,14 +98,16 @@ Funciona cualquier control que tu teléfono Android pueda ver, porque es el tel�
 
 ## Requisitos
 
-**PC**: Linux y Python 3.11 o superior. `evdev` se compila en la primera ejecución, así que puede que necesites un compilador y las cabeceras de Python (`gcc` + `python3-devel` en Fedora, `build-essential` + `python3-dev` en Debian/Ubuntu).
+**PC**: Linux o Windows 10/11, y Python 3.11 o superior.
 
-Escribir en `/dev/uinput` requiere una regla udev, una sola vez:
+En Linux, `evdev` se compila en la primera ejecución, así que puede que necesites un compilador y las cabeceras de Python (`gcc` + `python3-devel` en Fedora, `build-essential` + `python3-dev` en Debian/Ubuntu). Escribir en `/dev/uinput` requiere una regla udev, una sola vez:
 
 ```bash
 echo 'KERNEL=="uinput", MODE="0666"' | sudo tee /etc/udev/rules.d/99-uinput.rules
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
+
+En Windows los gamepads pasan por [ViGEmBus](https://github.com/nefarius/ViGEmBus): el servidor ofrece descargarlo e instalarlo la primera vez que falta. Windows puede pedir permiso de firewall la primera vez que Python escucha; si el teléfono no llega a la PC, corré `KairoPad.bat -Firewall` para agregar la regla de entrada.
 
 **Teléfono**: Android 7.0 o superior. Mantené la app en primer plano mientras jugás: Android no entrega la entrada de gamepad a apps en segundo plano, y el modo pantalla apagada existe para mantenerla despierta con la pantalla en negro.
 
@@ -112,7 +119,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 flowchart LR
     C[Control] --> P[App Android]
     P -- "reportes de 20 bytes · TCP 60001" --> S[Servidor Python]
-    S -- uinput --> V[Gamepad Xbox 360 virtual]
+    S -- "uinput · ViGEmBus" --> V[Gamepad Xbox 360 virtual]
     V --> G[Juego / Steam]
     G -- fuerza de retorno --> V
     V -- "reproducción EV_FF" --> S
@@ -121,14 +128,17 @@ flowchart LR
     S -- "estado en vivo · HTTP" --> D[Panel web]
 ```
 
-La app captura los eventos del control, empaqueta el estado completo en un reporte fijo de 20 bytes y envía unos 60 por segundo. El servidor escribe cada reporte en un dispositivo Xbox 360 virtual a través de `uinput`. El camino inverso lleva los comandos de vibración, y un byte de keepalive permite que el teléfono detecte que la PC desapareció en lugar de creer que sigue conectado.
+La app captura los eventos del control, empaqueta el estado completo en un reporte fijo de 20 bytes y envía unos 60 por segundo. El servidor escribe cada reporte en un dispositivo Xbox 360 virtual a través de `uinput` en Linux o ViGEmBus en Windows. El camino inverso lleva los comandos de vibración, y un byte de keepalive permite que el teléfono detecte que la PC desapareció en lugar de creer que sigue conectado.
 
 ## Desarrollo
 
 ```bash
-# servidor
+# servidor (Linux)
 server/.venv/bin/python -m pytest server/tests     # formato del paquete
 server/.venv/bin/python server/tools/fftest.py     # pulsa la vibración del pad 0
+
+# servidor (Windows)
+server\.venv\Scripts\python -m pytest server/tests
 
 # android
 cd android && ./gradlew testDebugUnitTest           # formato del paquete
@@ -155,7 +165,7 @@ Android solo entrega la entrada de gamepad a la app en foco. El modo pantalla ap
 Sí, hasta cuatro, cada uno como un jugador separado.
 
 **¿Windows?**
-Planeado a través de `vgamepad` / ViGEmBus; el release actual apunta a Linux.
+Sí: en Windows 10/11 los gamepads se crean a través de ViGEmBus, que el lanzador ofrece instalar. La vibración también funciona: la velocidad de los motores del juego se reenvía al teléfono.
 
 ## Privacidad
 
