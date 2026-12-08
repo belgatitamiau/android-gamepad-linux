@@ -700,6 +700,13 @@ class GamepadBridgeServer:
                 self.states[slot] = GamepadState()
                 self.states[slot].gamepad_id = slot
 
+    def print_gamepads(self):
+        """Print how many phones are connected, e.g. [gamepads] 1/4 connected (P1)."""
+        slots = sorted(self._slot_writers)
+        players = ", ".join(f"P{s + 1}" for s in slots)
+        suffix = f" ({players})" if players else ""
+        print(f"[gamepads] {len(slots)}/{self.MAX_GAMEPADS} connected{suffix}", flush=True)
+
     # -- Force feedback / rumble ------------------------------------
 
     def _on_rumble(self, gamepad_id: int, strong: int, weak: int, duration_ms: int):
@@ -757,6 +764,7 @@ class GamepadBridgeServer:
         await writer.drain()
         loop = asyncio.get_running_loop()
         self._slot_writers[slot] = (writer, loop)
+        self.print_gamepads()
         last_ack = 0.0
         try:
             while True:
@@ -790,6 +798,7 @@ class GamepadBridgeServer:
                 except Exception:
                     pass
             self._free_tcp_slot(addr_key)
+            self.print_gamepads()
             try:
                 writer.close()
                 await writer.wait_closed()
@@ -1008,6 +1017,19 @@ async def main():
     print(f'[server] TCP gamepad listener on :60001')
     print(f'[server] HTTP dashboard on :{http_port}')
     print(f'[server] Open http://{local_ip}:{http_port}/ in a browser')
+
+    qr_text = f'{local_ip}:60001'
+    print('')
+    print(f'  Scan with the KairoPad app: {qr_text}')
+    try:
+        qr = qrcode.QRCode(border=1)
+        qr.add_data(qr_text)
+        qr.make(fit=True)
+        qr.print_ascii(invert=True)
+    except Exception as e:
+        print(f'  Could not draw the QR: {e}')
+    print('')
+    srv.print_gamepads()
     try:
         with open(_port_file_path(), 'w') as f:
             f.write(str(http_port))
