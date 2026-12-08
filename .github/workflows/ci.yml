@@ -29,7 +29,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install dependencies
-        run: pip install -r server/requirements-windows.txt -r server/requirements-dev.txt
+        # requirements-dev.txt pulls requirements.txt, and that one has evdev,
+        # which only exists on Linux.
+        run: pip install -r server/requirements-windows.txt pytest
       - name: Wire format tests
         run: python -m pytest server/tests -q
 
