@@ -114,18 +114,33 @@ def _missing_deps():
     return missing
 
 
+def _pip_install(specs, extra_args=()):
+    """Run pip without letting vgamepad launch the ViGEmBus MSI.
+
+    vgamepad only ships an sdist and its setup.py runs `msiexec /i` when the
+    driver is missing, which hangs any non-interactive install (CI, piped
+    output, no console). The server installs the driver itself, with a UAC
+    prompt, so pip must stay quiet.
+    """
+    env = dict(os.environ)
+    env.setdefault("VGAMEPAD_SKIP_VIGEMBUS_INSTALL", "true")
+    subprocess.check_call(
+        [sys.executable, "-m", "pip", "install", *extra_args, *specs], env=env
+    )
+
+
 def auto_install_dependencies():
     missing = _missing_deps()
     if not missing:
         return
     print(f"[*] Missing dependencies for {SYSTEM}: {missing}. Installing...")
     try:
-        subprocess.check_call([sys.executable, "-m", "pip", "install"] + missing)
+        _pip_install(missing)
         print("[*] Successfully installed dependencies.")
     except Exception as e:
         print(f"[!] Error installing dependencies: {e}. Trying with --user...")
         try:
-            subprocess.check_call([sys.executable, "-m", "pip", "install", "--user"] + missing)
+            _pip_install(missing, ["--user"])
             print("[*] Successfully installed dependencies with --user.")
         except Exception as e2:
             print(f"[!] Error installing dependencies with --user: {e2}")

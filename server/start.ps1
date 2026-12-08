@@ -99,6 +99,9 @@ if (-not (Test-Path $venvPy)) {
 $probe = & $venvPy -c "import importlib.util as u; print('ok' if all(u.find_spec(m) for m in ('qrcode','PIL','vgamepad')) else 'missing')" 2>$null
 if ("$probe".Trim() -ne 'ok') {
     Write-Host 'Installing dependencies...'
+    # vgamepad's setup.py runs the ViGEmBus MSI when the driver is missing.
+    # Keep pip quiet; the server installs the driver itself with a UAC prompt.
+    $env:VGAMEPAD_SKIP_VIGEMBUS_INSTALL = 'true'
     & $venvPy -m pip install --quiet --upgrade pip
     & $venvPy -m pip install --quiet -r $requirements
     if ($LASTEXITCODE -ne 0) {

@@ -30,7 +30,10 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         # requirements-dev.txt pulls requirements.txt, and that one has evdev,
-        # which only exists on Linux.
+        # which only exists on Linux. VGAMEPAD_SKIP_VIGEMBUS_INSTALL stops the
+        # vgamepad sdist from running the ViGEmBus MSI, which hangs on CI.
+        env:
+          VGAMEPAD_SKIP_VIGEMBUS_INSTALL: "true"
         run: pip install -r server/requirements-windows.txt pytest
       - name: Wire format tests
         run: python -m pytest server/tests -q
