@@ -13,7 +13,7 @@
         android:id="@+id/connectPanel"
         android:background="#66000000"
         android:paddingHorizontal="16dp"
-        android:paddingTop="48dp"
+        android:paddingTop="36dp"
         android:paddingBottom="24dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -39,7 +39,8 @@
                 android:orientation="vertical"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1">
+                android:layout_weight="1"
+                android:layout_gravity="center_vertical">
                 <EditText
                     android:textColor="#ffffff"
                     android:textColorHint="#aaffffff"
@@ -69,9 +70,9 @@
                 android:background="@android:color/transparent"
                 android:contentDescription="Scan QR"
                 android:scaleType="fitCenter"
-                android:padding="4dp"
-                android:layout_width="96dp"
-                android:layout_height="96dp"
+                android:padding="2dp"
+                android:layout_width="120dp"
+                android:layout_height="120dp"
                 android:layout_gravity="center_vertical"
                 android:layout_marginStart="12dp"/>
         </LinearLayout>
@@ -409,7 +410,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Player number"
+                            android:text="Player soundfx"
                             android:textColor="#ffffff"
                             android:textSize="14sp" />
                         <androidx.appcompat.widget.SwitchCompat

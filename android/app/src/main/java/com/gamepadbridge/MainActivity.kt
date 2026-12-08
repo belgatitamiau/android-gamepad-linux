@@ -550,12 +550,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         }
         btnConnect.background = btnStyle
         btnConnect.setTextColor(0xFFFFFFFF.toInt())
-        val qrStyle = GradientDrawable().apply {
-            setColor(t.bg2)
-            setStroke(1, t.accent)
-            cornerRadius = 8f
-        }
-        btnScanQR.background = qrStyle
+        btnScanQR.background = null
         btnScanQR.setColorFilter(t.text)
         btnDisconnect.background = btnStyle
         btnDisconnect.setTextColor(0xFFFFFFFF.toInt())
