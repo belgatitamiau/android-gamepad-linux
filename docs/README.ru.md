@@ -22,7 +22,7 @@
 </p>
 
 <div align="center">
-  <img src="../.github/assets/dashboard.png" alt="Панель KairoPad с двумя подключёнными игроками">
+  <img src="../.github/assets/dashboard.png?v=2" alt="Панель KairoPad с двумя подключёнными игроками">
 </div>
 
 ## Что такое KairoPad?

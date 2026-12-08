@@ -22,7 +22,7 @@
 </p>
 
 <div align="center">
-  <img src="../.github/assets/dashboard.png" alt="连接了两名玩家的 KairoPad 面板">
+  <img src="../.github/assets/dashboard.png?v=2" alt="连接了两名玩家的 KairoPad 面板">
 </div>
 
 ## 什么是 KairoPad？
