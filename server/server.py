@@ -608,11 +608,11 @@ class VirtualGamepad:
                     d.right_trigger(value=state.rt)
                     
                     d.update()
-            except Exception as e:
+            except Exception as ex:
                 # Log once per pad: a silent failure looks like "it stopped working".
                 if not self._warned:
                     self._warned = True
-                    print(f'[update] Gamepad #{self.gamepad_id} update failed: {e}')
+                    print(f'[update] Gamepad #{self.gamepad_id} update failed: {ex}')
 
     def reset(self):
         """Release every input so a disconnect never leaves a stuck button."""
