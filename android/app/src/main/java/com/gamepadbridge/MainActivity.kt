@@ -75,6 +75,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
     private lateinit var connectProgress: ProgressBar
     private lateinit var tvConnectStatus: TextView
     private lateinit var btnCancelConnect: TextView
+    private lateinit var btnDismissError: TextView
     private var connectAnimator: ValueAnimator? = null
     private var connectStatusTask: Runnable? = null
     private var connectStartedAt = 0L
@@ -227,6 +228,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         connectProgress = findViewById(R.id.connectProgress)
         tvConnectStatus = findViewById(R.id.tvConnectStatus)
         btnCancelConnect = findViewById(R.id.btnCancelConnect)
+        btnDismissError = findViewById(R.id.btnDismissError)
         batteryBar = findViewById(R.id.batteryBar)
         themeBlack = findViewById(R.id.themeBlack)
         themePink = findViewById(R.id.themePink)
@@ -339,6 +341,10 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             prefs.edit().putBoolean("player_sound", checked).apply()
         }
         btnCancelConnect.setOnClickListener { cancelConnect() }
+        btnDismissError.setOnClickListener {
+            connectionError = null
+            updateUI()
+        }
 
         log("App started")
         batteryReceiverRegistered = true
@@ -587,6 +593,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         connectProgress.progressBackgroundTintList = ColorStateList.valueOf((t.text2 and 0x00FFFFFF) or 0x33000000)
         tvConnectStatus.setTextColor(t.text2)
         btnCancelConnect.setTextColor(t.accent)
+        btnDismissError.setTextColor(t.accent)
         batteryBar.setAccentColor(t.accent)
         tvOptions.setTextColor(0xFFFFFFFF.toInt())
         val optStyle = GradientDrawable().apply {
@@ -801,6 +808,7 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
         val connectingNow = isConnecting()
         if (connectingNow) startConnectingUi() else stopConnectingUi()
 
+        btnDismissError.visibility = if (connectionError != null && !connected && !connectingNow) View.VISIBLE else View.GONE
         btnConnect.isEnabled = !connected && !connectingNow
         btnScanQR.isEnabled = !connected && !connectingNow
         btnConnect.text = if (connectingNow) "..." else "Connect"
@@ -847,11 +855,8 @@ class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
             tvPlayerNumber.bringToFront()
             tvGamepadStatus.visibility = View.GONE
             blinkAnimator?.cancel()
+            // Keep the message until the user taps BACK, so it can be read.
             uiHandler.removeCallbacksAndMessages(null)
-            uiHandler.postDelayed({
-                connectionError = null
-                updateUI()
-            }, 3000)
         } else {
             tvPlayerNumber.visibility = View.GONE
             tvGamepadStatus.visibility = View.GONE

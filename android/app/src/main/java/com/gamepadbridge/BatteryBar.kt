@@ -35,6 +35,10 @@ class BatteryBar @JvmOverloads constructor(
         style = Paint.Style.FILL
         color = Color.WHITE
     }
+    // Quarter marks on the level bar, so a drop of a few percent is readable.
+    private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x99FFFFFF.toInt()
+    }
     private val rect = RectF()
     private val boltPath = Path()
 
@@ -76,10 +80,19 @@ class BatteryBar @JvmOverloads constructor(
         rect.set(barLeft, barTop, barLeft + barWidth, h)
         canvas.drawRoundRect(rect, radius, radius, trackPaint)
 
-        if (level <= 0f) return
-        val fillHeight = (barHeight * level).coerceAtLeast(barWidth) // keep the rounded cap visible
-        rect.set(barLeft, h - fillHeight, barLeft + barWidth, h)
-        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        if (level > 0f) {
+            val fillHeight = (barHeight * level).coerceAtLeast(barWidth) // keep the rounded cap visible
+            rect.set(barLeft, h - fillHeight, barLeft + barWidth, h)
+            canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        }
+
+        // Four equal divisions (25/50/75%), kept inside the bar.
+        tickPaint.strokeWidth = 1f * d
+        val inset = 0.5f * d
+        for (i in 1..3) {
+            val y = h - barHeight * (i / 4f)
+            canvas.drawLine(barLeft + inset, y, barLeft + barWidth - inset, y, tickPaint)
+        }
     }
 
     private fun drawIcon(canvas: Canvas, width: Float, d: Float, height: Float) {
