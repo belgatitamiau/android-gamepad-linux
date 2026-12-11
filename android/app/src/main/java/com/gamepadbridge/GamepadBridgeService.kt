@@ -12,12 +12,15 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class GamepadBridgeService : Service() {
 
@@ -51,6 +54,21 @@ class GamepadBridgeService : Service() {
 
     @Volatile
     var vibrationEnabled: Boolean = true
+
+    // Rumble coalescing state. All of it is touched only from the main looper.
+    private val rumbleHandler = Handler(Looper.getMainLooper())
+    private var rumbleRunning = false
+
+    private var rumbleMotor = 0
+    // Raw amplitudes seen lately, on the main looper only. Used to rebuild the
+    // game's own texture as a repeating waveform.
+    private val rumbleSamples = ArrayDeque<Pair<Long, Int>>()
+    private var rumbleTarget = 0
+    private var rumbleStopAt = 0L
+    private var rumbleLastChangeAt = 0L
+    private var rumbleApplyTask: Runnable? = null
+    private var rumbleStopTask: Runnable? = null
+    private var rumbleRefreshTask: Runnable? = null
 
     inner class LocalBinder : Binder() {
         fun getService(): GamepadBridgeService = this@GamepadBridgeService
@@ -188,6 +206,7 @@ class GamepadBridgeService : Service() {
         networkClient = null
         senderThread?.interrupt()
         senderThread = null
+        rumbleHandler.post { stopRumble() }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -220,41 +239,117 @@ class GamepadBridgeService : Service() {
             .build()
     }
 
+    /**
+     * Games replay the rumble effect over and over: GTA sends the same play
+     * request every 20-50 ms and signals "stop" by replaying it with amplitude
+     * 0. Android restarts the hardware on every vibrate() call, so forwarding
+     * each request verbatim turns a steady buzz into a 30 ms stutter.
+     *
+     * A longer effect does not help either: HyperOS ends any one-shot after
+     * about one second (dumpsys reports "finished | duration: 1005ms" for a
+     * 60 s effect). So the motor is driven with short effects and refreshed
+     * while the game keeps asking for rumble.
+     */
     private fun doVibrate(strong: Int, weak: Int, durationMs: Int) {
-        val vibrator = if (Build.VERSION.SDK_INT >= 31) {
-            val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            vm?.defaultVibrator
+        val requested = if (durationMs <= 0) 0 else maxOf(strong, weak).coerceIn(0, 255)
+        rumbleHandler.post { updateRumble(requested) }
+    }
+
+    private fun updateRumble(requested: Int) {
+        val now = SystemClock.uptimeMillis()
+        rumbleSamples.addLast(now to requested)
+        while (rumbleSamples.isNotEmpty() &&
+            (rumbleSamples.size > RUMBLE_TEXTURE_MAX_SAMPLES ||
+                now - rumbleSamples.first().first > RUMBLE_TEXTURE_WINDOW_MS)
+        ) {
+            rumbleSamples.removeFirst()
+        }
+        // Every command, silence included, postpones the stop: the motor only
+        // stops once the game has been quiet for RUMBLE_HOLD_MS. That rides out
+        // a single zero report (~50 ms) and still reproduces real pauses.
+        if (rumbleRunning) {
+            rumbleStopAt = now + RUMBLE_HOLD_MS
+            scheduleStop()
+        }
+        if (requested <= 0) return
+        // Smooth the level used for change detection; the texture itself goes
+        // to the vibrator as a waveform.
+        rumbleTarget = if (rumbleTarget == 0) {
+            requested
         } else {
-            @Suppress("DEPRECATION")
-            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        } ?: return
-        try {
-            // All-zero payload (or zero duration) means "stop".
-            if (durationMs <= 0 || (strong == 0 && weak == 0)) {
-                vibrator.cancel()
-                return
+            (rumbleTarget * 0.7 + requested * 0.3).roundToInt().coerceIn(1, 255)
+        }
+        if (!rumbleRunning) {
+            startRumble()
+            return
+        }
+        val level = shapeAmplitude(rumbleTarget)
+        if (abs(level - rumbleMotor) < RUMBLE_AMP_STEP) {
+            // Close enough: the running vibration (and its refresh) carries on.
+            return
+        }
+        if (rumbleApplyTask != null) {
+            return
+        }
+        // At most one amplitude change per RUMBLE_MIN_INTERVAL_MS.
+        val wait = (rumbleLastChangeAt + RUMBLE_MIN_INTERVAL_MS - SystemClock.uptimeMillis())
+            .coerceAtLeast(0L)
+        val task = Runnable {
+            rumbleApplyTask = null
+            val next = shapeAmplitude(rumbleTarget)
+            if (abs(next - rumbleMotor) >= RUMBLE_AMP_STEP) {
+                changeRumble()
             }
-            val amplitude = maxOf(strong, weak).coerceIn(1, 255)
+        }
+        rumbleApplyTask = task
+        rumbleHandler.postDelayed(task, wait)
+    }
+
+    private fun startRumble() {
+        // A fresh start must not inherit samples from the previous burst: mixing
+        // a stop with the new level used to build a 0/amp loop that pulsed.
+        rumbleSamples.clear()
+        rumbleRunning = true
+        rumbleLastChangeAt = SystemClock.uptimeMillis()
+        rumbleStopAt = rumbleLastChangeAt + RUMBLE_HOLD_MS
+        scheduleStop()
+        issueRumble()
+        scheduleRefresh()
+    }
+
+    private fun changeRumble() {
+        rumbleLastChangeAt = SystemClock.uptimeMillis()
+        issueRumble()
+    }
+
+    private fun scheduleRefresh() {
+        rumbleRefreshTask?.let { rumbleHandler.removeCallbacks(it) }
+        val task = Runnable {
+            rumbleRefreshTask = null
+            if (rumbleRunning) {
+                // HyperOS already ended the previous one-shot, so re-issue it.
+                issueRumble()
+                scheduleRefresh()
+            }
+        }
+        rumbleRefreshTask = task
+        rumbleHandler.postDelayed(task, RUMBLE_REFRESH_MS)
+    }
+
+    private fun issueRumble() {
+        val vibrator = findVibrator() ?: return
+        try {
+            val effect = buildEffect(vibrator)
             when {
                 Build.VERSION.SDK_INT >= 33 -> {
                     // Without a usage hint Android maps the call to UNKNOWN, and
                     // devices with that channel turned off drop the vibration.
-                    val effect = VibrationEffect.createOneShot(
-                        durationMs.toLong(),
-                        if (vibrator.hasAmplitudeControl()) amplitude
-                        else VibrationEffect.DEFAULT_AMPLITUDE
-                    )
                     val attrs = VibrationAttributes.Builder()
                         .setUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK)
                         .build()
                     vibrator.vibrate(effect, attrs)
                 }
                 Build.VERSION.SDK_INT >= 26 -> {
-                    val effect = VibrationEffect.createOneShot(
-                        durationMs.toLong(),
-                        if (vibrator.hasAmplitudeControl()) amplitude
-                        else VibrationEffect.DEFAULT_AMPLITUDE
-                    )
                     @Suppress("DEPRECATION")
                     vibrator.vibrate(
                         effect,
@@ -263,13 +358,104 @@ class GamepadBridgeService : Service() {
                 }
                 else -> {
                     @Suppress("DEPRECATION")
-                    vibrator.vibrate(durationMs.toLong())
+                    vibrator.vibrate(effect)
                 }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Vibration failed: ${e.message}")
         }
     }
+
+    /**
+     * Replay the game's own amplitude sequence as one repeating waveform.
+     *
+     * Games build texture by changing the amplitude on a fixed tick (~20 Hz for
+     * GTA). Feeding that sequence back as waveform steps lets the hardware
+     * apply it without cancelling the motor, so ramps, noise and 0/amp pulses
+     * keep their shape. Below the change threshold the amplitude is steady and
+     * a plain one-shot is enough.
+     */
+    private fun buildEffect(vibrator: Vibrator): VibrationEffect {
+        val samples = rumbleSamples.toList()
+        if (samples.size >= 6 && vibrator.hasAmplitudeControl()) {
+            val shaped = samples.map { shapeAmplitude(it.second) }
+            if (shaped.max() - shaped.min() >= RUMBLE_TEXTURE_MIN_DELTA) {
+                val intervals = samples.zipWithNext { a, b -> b.first - a.first }
+                    .filter { it in 10..300 }
+                    .sorted()
+                val fallback = (if (intervals.isEmpty()) 50L
+                else intervals[intervals.size / 2]).coerceIn(20L, 120L)
+                val last = samples.takeLast(RUMBLE_TEXTURE_MAX_STEPS)
+                val strong = IntArray(last.size) { shapeAmplitude(last[it].second) }
+                // Keep the real timing between samples: 0/amp pulses depend on
+                // their duty cycle, not on a uniform step.
+                val durs = LongArray(last.size) { i ->
+                    val next = if (i + 1 < last.size) last[i + 1].first else last[i].first + fallback
+                    (next - last[i].first).coerceIn(10L, 200L)
+                }
+                rumbleMotor = strong.max()
+                return VibrationEffect.createWaveform(durs, strong, 0)
+            }
+        }
+        // No samples yet (fresh start) or a steady level: fall back to the last
+        // requested level. createOneShot rejects amplitude 0.
+        rumbleMotor = shapeAmplitude(samples.lastOrNull()?.second ?: rumbleTarget)
+            .coerceIn(1, 255)
+        return VibrationEffect.createOneShot(
+            RUMBLE_MAX_MS.toLong(),
+            if (vibrator.hasAmplitudeControl()) rumbleMotor
+            else VibrationEffect.DEFAULT_AMPLITUDE
+        )
+    }
+
+    private fun scheduleStop() {
+        rumbleStopTask?.let { rumbleHandler.removeCallbacks(it) }
+        val task = Runnable {
+            rumbleStopTask = null
+            if (rumbleStopAt != 0L && SystemClock.uptimeMillis() >= rumbleStopAt) {
+                stopRumble()
+            }
+        }
+        rumbleStopTask = task
+        rumbleHandler.postDelayed(task, RUMBLE_HOLD_MS)
+    }
+
+    private fun cancelStop() {
+        rumbleStopTask?.let { rumbleHandler.removeCallbacks(it) }
+        rumbleStopTask = null
+        rumbleStopAt = 0L
+    }
+
+    private fun stopRumble() {
+        rumbleApplyTask?.let { rumbleHandler.removeCallbacks(it) }
+        rumbleApplyTask = null
+        rumbleStopTask?.let { rumbleHandler.removeCallbacks(it) }
+        rumbleStopTask = null
+        rumbleRefreshTask?.let { rumbleHandler.removeCallbacks(it) }
+        rumbleRefreshTask = null
+        rumbleStopAt = 0L
+        rumbleRunning = false
+        rumbleMotor = 0
+        rumbleTarget = 0
+        rumbleSamples.clear()
+        try {
+            findVibrator()?.cancel()
+        } catch (e: Exception) {
+            Log.w(TAG, "Vibration cancel failed: ${e.message}")
+        }
+    }
+
+    private fun findVibrator(): Vibrator? {
+        return if (Build.VERSION.SDK_INT >= 31) {
+            val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            vm?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    }
+
+    private fun shapeAmplitude(requested: Int): Int = requested.coerceIn(0, 255)
 
     private fun simplifyError(ex: Exception?): String {
         val msg = ex?.message ?: return "Unknown error"
@@ -294,5 +480,23 @@ class GamepadBridgeService : Service() {
         private const val MAX_RECONNECT_ATTEMPTS = 3
         private const val RECONNECT_BASE_DELAY_MS = 500L
         const val SEND_INTERVAL_MS = 16L
+        // A single rumble request restarts the hardware, so only restart it for
+        // real amplitude changes and keep one effect playing in between.
+        // The game renders its texture as a 20 Hz swing between two levels.
+        // Following that only restarts the motor; a third of the range is
+        // already a real level change.
+        private const val RUMBLE_AMP_STEP = 80          // ~31% of 255
+        private const val RUMBLE_MIN_INTERVAL_MS = 250L
+        // HyperOS ends a one-shot after ~1 s, so re-issue it while active.
+        private const val RUMBLE_REFRESH_MS = 900L
+        private const val RUMBLE_TEXTURE_WINDOW_MS = 500L
+        private const val RUMBLE_TEXTURE_MAX_SAMPLES = 16
+        private const val RUMBLE_TEXTURE_MAX_STEPS = 12
+        private const val RUMBLE_WEAK_MS = 12L
+        private const val RUMBLE_TEXTURE_MIN_DELTA = 40
+        // Long enough to ride out a single zero report (games emit one every
+        // ~50 ms while modulating), short enough to reproduce a real pause.
+        private const val RUMBLE_HOLD_MS = 350L
+        private const val RUMBLE_MAX_MS = 1_000
     }
 }
